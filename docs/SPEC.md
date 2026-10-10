@@ -7,6 +7,10 @@ specifications and plans are versioned separately in
 [experiment workspaces](../experiments/gb10-gemm-shapes/README.md) within this
 repository. Raw measurements and journals remain in the external artifact archive.
 
+The [reusable GEMM design](reusable-gemm-design.md) proposes consolidating the
+package and experiment execution infrastructure behind public APIs. That migration
+is not implemented yet; the behavior below remains the current package contract.
+
 ## Benchmark scope
 
 - The GEMM API measures complete matrix multiplication, with numerical

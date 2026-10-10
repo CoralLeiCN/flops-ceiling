@@ -34,6 +34,23 @@ do not change tolerances to admit the rejected algorithms. See the
 
 ## Questions and controlled comparisons
 
+### Package integration, proposed 2026-10-11
+
+The user wants reusable capabilities in `flops-ceiling` and this experiment to
+consume the package. The current harness has not yet been migrated. Follow the
+[proposed API and migration design](../../docs/reusable-gemm-design.md): define
+configuration/records, consolidate one GEMM core, migrate the Cargo consumer
+including inventory/diagnostic dependencies, then extract selected analysis
+utilities. Keep the experiment's shape lists, hypotheses and frozen policies
+here. Update the package's implemented specification only as features land.
+
+Before changing execution, preserve the existing frozen binaries and evidence.
+Check encoding, references, validation decisions, timing boundaries and saved
+algorithm compatibility against that baseline. Declare small correctness/replay
+verification for the implemented rows before GPU work; do not rerun the full
+shape search or enlarge high-precision sweeps just to validate extraction.
+Migration verification is separate from the completed performance cohort.
+
 ### BF16/FP32 output and shape gap, declared 2026-10-10
 
 This follow-up extends the completed three-shape setup within the same

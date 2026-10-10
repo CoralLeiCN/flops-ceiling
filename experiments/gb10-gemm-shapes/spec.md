@@ -252,15 +252,25 @@ and run count before timing; it does not create a second experiment.
 
 ## Boundary with the reusable package
 
-The package supplies reusable Rust APIs, CLI commands and kernels. This
-experiment owns its research questions, mode registry, shape selection,
-ordering, measurement driver, analysis and conclusions.
+The agreed target is for this experiment to consume the `flops-ceiling` package
+through a normal Cargo dependency and public Rust APIs. Reusable execution,
+encoding, validation, tuning, timing, replay and shared analysis mechanisms
+belong in the package. The experiment owns research questions, mode selection,
+shape lists, ordering, numerical/timing policy, confirmation rules, orchestration
+and interpretation. Shared code must not depend on this workspace or its identity.
 
-Version experiment-specific code and requirements in this workspace. If a required
-capability is useful in the package, implement it as a separately identifiable
-package change and document only its implemented behavior in the package spec.
-For capabilities better served by a dedicated harness, use this experiment's
-Rust/Cargo driver. Neither route changes the package's general purpose.
+The current harness still implements substantial parallel infrastructure and
+includes private package bindings directly. The
+[reusable GEMM design](../../docs/reusable-gemm-design.md) proposes the migration;
+it is not implemented by this specification. Consolidate both callers onto one
+configurable execution core while preserving their different input and timing
+policies. Keep research probe generation and diagnostic hypotheses local, with
+shared execution facilities supplied by the package where needed.
+
+Version experiment-specific code and requirements in this workspace. Make
+package extraction changes separately reviewable and document implemented
+behavior in the package spec as it lands. This changes the implementation
+boundary without replacing the package's general purpose with this study.
 
 Do not represent this specification as an already supported package API or
 automatically broaden package defaults because the experiment needs a mode.
