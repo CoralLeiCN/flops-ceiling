@@ -160,6 +160,30 @@ and warm-cache reuse suffice to predict the winner; failure is a valid outcome.
 
 ## Coverage
 
+### BF16 and FP32 output comparison
+
+Report BF16 and FP32 output separately for the same Tensor Core input/scaling
+mode with FP32 accumulation. This extends the comparison's output coverage;
+FP32 output does not authorize a full-FP32 CUDA-core row. Query both outputs
+for the ten existing FP32-accumulating floating modes, recording unsupported
+library configurations explicitly. Keep native FP16-accumulation/FP16-output
+and signed INT8/INT32-output as named companion rows.
+
+Eligibility also enforces the CUDA 13.0
+[cuBLASLt datatype contract](https://docs.nvidia.com/cuda/archive/13.0.2/cublas/index.html#cublasltmatmul).
+FAST_TF32 requires FP32 C/D; FP16 inputs with FP32 accumulation permit FP16
+or FP32 C/D, not BF16. Record the BF16-output alternatives as unsupported
+library contracts even if heuristics return candidates. Check this contract
+before execution. Numerical thresholds are unchanged.
+
+The agent's proposed bounded search compares nearby scheduling waves, a warm
+cache candidate, a longer-K rectangle, and the earlier three square controls.
+Changing output size changes traffic, cache footprint and available algorithms;
+do not describe a tuned output comparison as an isolated store-bandwidth effect.
+Generate theory for every candidate before timing. Keep the conditional
+full-wave/18-MiB prediction as a testable hypothesis and preserve its failures.
+Use fresh matched trials for both outputs, not pooled historical timings.
+
 The target is this host's DGX Spark / GB10. The comparison setup includes only
 data types whose GEMM multiply-accumulate uses Tensor Cores, including integer
 and scaled variants. This is the user's meaning of “all the Tensor Cores”; it

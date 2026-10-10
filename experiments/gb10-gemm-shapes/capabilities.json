@@ -1,6 +1,6 @@
 {
   "experiment": "GB10-GEMM-SHAPES-001",
-  "reviewed": "2026-10-10",
+  "reviewed": "2026-10-11",
   "inventory_complete": false,
   "device": {
     "name": "NVIDIA GB10",
@@ -36,20 +36,26 @@
   "eligible_gemm_rows": "eligible-modes.json",
   "current_comparison": {
     "execution_path": "Tensor Core GEMM only",
-    "implemented_common_cohort_rows": 12,
-    "mode_source": "tensor-plan reads eligible-modes.json excluding the historical full-FP32 control, and requires native complete-GEMM evidence for every remaining row",
+    "implemented_common_cohort_rows": 20,
+    "mode_source": "outputs-plan extends the eligible-modes.json Tensor Core rows with validated BF16-output pairs, enforces the documented output contract and requires native complete-GEMM evidence for every admitted row",
     "full_fp32": "excluded; preserve existing CUDA-core diagnostics separately",
-    "measurement": "108 cases / 540 trials, 12 modes at three common small shapes, three rounds of five; all numerical checks passed",
-    "attribution": "102 distinct measured mode/shape/opaque descriptors replayed with passing validation and positive Tensor Core counters; zero full-FP32 cases",
+    "measurement": "465 discovery cases / 2325 trials over 155 groups, then 153 confirmation cases / 765 fresh trials over 51 groups; three rounds of five in each phase; all numerical checks passed. Eight shapes per lower-precision row, three small shapes for TF32.",
+    "output_pairs": "Eight input/scaling families with FP32 accumulation and matched BF16/FP32 outputs; 20 matched confirmation shape/output pairs. TF32/FP32, FP16/FP32, native FP16/FP16 and signed INT8/INT32 are companion rows.",
+    "unsupported_direct_bf16_outputs": ["TF32 with FP32 accumulation", "FP16 inputs with FP32 accumulation"],
+    "attribution": "20 admitted rows passed native-counter preflight. All 593 selected mode/shape/opaque descriptors passed separate validated three-launch Nsight replays with positive Tensor Core counters. Final audit matched every timed configuration; zero full-FP32 cases.",
     "fp64": "native DMMA confirmed; separate small-shape timing comparison still unexecuted",
     "physical_core_utilization": "not an added goal; the user means comparing only Tensor Core arithmetic modes in one setup"
   },
-  "native_counter_confirmed_tensor_rows": 13,
+  "native_counter_confirmed_tensor_rows": 21,
+  "native_row_count_scope": "20 paired-output-cohort rows verified at preflight plus the separately verified FP64 DMMA row; not a complete hardware inventory",
   "theoretical_analysis": {
     "model": "theory-model.json",
     "measured_groups_analyzed": 36,
     "per_mode_ops_per_cycle_per_sm": "unresolved; default numeric rates are illustrative sensitivity scenarios, not GB10 precision peaks",
-    "scope": "Offline interpretation and per-candidate future-plan calculations; no new GPU measurements"
+    "scope": "36 historical groups analyzed offline without rerunning them. The later paired-output follow-up froze per-candidate calculations before new timing.",
+    "paired_output_discovery_candidates": 155,
+    "paired_output_confirmation_groups": 51,
+    "paired_output_prediction_outcome": "Frozen conditional wave/18-MiB proposal had the highest confirmation mean in 9 of 20 rows, including the tied NVFP4/BF16-output row; not a verified per-mode peak model."
   },
   "control": "full FP32 PEDANTIC, zero Tensor Core instructions in the captured kernel",
   "fp64": {
@@ -68,9 +74,9 @@
     {"family": "INT4/UINT4", "status": "four signedness pairs passed exact controls but compiler widened them to INT8 IMMA; this route does not establish native 4-bit arithmetic; complete GEMM missing"},
     {"family": "binary AND/XOR-popcount", "status": "exact controls passed through compiler-lowered INT8 IMMA; native binary instruction execution not established; complete GEMM missing"},
     {"family": "structured-sparse GEMM", "status": "not implemented in this harness; historical sparse register probes do not close the shape-comparison gap"},
-    {"family": "additional native accumulator/input combinations", "status": "not fully enumerated; library output variants were inventoried but only the selected output policy was executed"}
+    {"family": "additional native accumulator/input combinations", "status": "not fully enumerated; eight implemented FP32-accumulating families now have matched BF16/FP32-output confirmation, but this does not close other accumulator/input combinations"}
   ],
-  "measurement_status": "expanded sweep stopped at user direction after 712 results / 3560 trials; 184 of 264 groups have three rounds, the others two; full FP32 phase never started. Revised small roofline and fixed-wave controls completed 42 results / 210 trials with 14 separate profiles. The later Tensor Core-only common setup completed 108 results / 540 trials with native attribution of all 102 selected descriptor variants. No complete all-mode ranking or large high-precision continuation.",
+  "measurement_status": "expanded sweep stopped at user direction after 712 results / 3560 trials; 184 of 264 groups have three rounds, the others two; full FP32 phase never started. Revised small roofline and fixed-wave controls completed 42 results / 210 trials with 14 separate profiles. The later Tensor Core-only common setup completed 108 results / 540 trials with native attribution of all 102 selected descriptor variants. Paired outputs added 465 discovery cases / 2325 trials and 153 confirmation cases / 765 trials, kept separate; all 593 selected configurations have validated native Tensor Core evidence and the driver exited 0. No complete all-mode ranking or large high-precision continuation.",
   "native_register_followup": {
     "compiled_forms": 61,
     "validated_forms": 61,
@@ -96,7 +102,9 @@
     "native_padding_corrected": "runs/2026-10-10T14-06-06Z-native-padding-corrected/",
     "mma_rounding": "runs/2026-10-10T14-07-10Z-mma-rounding-executed/",
     "tensor_only_comparison": "runs/2026-10-10T20-40-39Z-tensor-only-comparison/",
-    "tensor_theory_analysis": "runs/2026-10-10T20-58-07Z-tensor-theory-analysis/"
+    "tensor_theory_analysis": "runs/2026-10-10T20-58-07Z-tensor-theory-analysis/",
+    "paired_output_contract_failure": "runs/2026-10-10T21-26-33Z-paired-outputs-shapes/",
+    "paired_outputs_shapes": "runs/2026-10-10T21-29-35Z-paired-outputs-shapes/"
   },
   "sources": [
     "https://docs.nvidia.com/dgx/dgx-spark/hardware.html",

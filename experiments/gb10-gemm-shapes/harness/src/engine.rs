@@ -207,6 +207,7 @@ pub fn benchmark(
     profile: bool,
     validation_only: bool,
 ) -> Result<Value> {
+    crate::outputs::output_contract(mode)?;
     let start = now();
     let tune_warmup = if replay_result.is_some() {
         0

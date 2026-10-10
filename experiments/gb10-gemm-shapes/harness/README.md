@@ -46,6 +46,12 @@ artifact locations. Paths below are arguments, not literal output names.
 | `tensor-profile-plan SETUP_JSON COHORT OUTPUT_JSON` | Select every distinct measured mode/shape/opaque algorithm for separate profiling |
 | `tensor-audit RUN_ROOT OUTPUT_JSON` | Check all 540 trials and require a validated native Tensor Core replay for every measured algorithm variant |
 | `tensor-theory RUN_ROOT MODEL_JSON OUTPUT_JSON` | Offline per-mode/shape work, bytes, arithmetic intensity, conditional compute/roofline scenarios, tile/wave factors and measured-rate comparison; joins existing L2 evidence |
+| `outputs-prepare OUTPUT` | Probe BF16/FP32 outputs and check the documented cuBLASLt contract before four exhaustive correctness cases per eligible row; retain native FP16/INT8 companions |
+| `outputs-plan NATIVE_SUMMARY OUTPUT` | Require per-output native GEMM evidence; freeze bounded shape jobs, theoretical calculations and predictions |
+| `outputs-run SETUP_JSON OUTPUT` | Guard the exact discovery queue and run three rounds of five trials per row/shape |
+| `outputs-confirm-plan RUN_ROOT OUTPUT_JSON` | Freeze the union of paired outputs' top-two and predicted shapes for matched confirmation |
+| `outputs-profile-plan RUN_ROOT OUTPUT_JSON` | Select every distinct discovery/confirmation descriptor for separate native attribution |
+| `outputs-audit RUN_ROOT OUTPUT_JSON` | Verify both complete cohorts and all selected native replays; report leading groups, per-output theory and matched-shape ratios |
 | `fixed-plan DISCOVERY OUTPUT_JSON` | Freeze 45 neighboring-shape jobs using five saved algorithms without retuning |
 | `rounding-compile OUTPUT` | Compile the single-product FP16 MMA rounding diagnostic |
 | `rounding-execute COMPILED OUTPUT` | Verify fragment placement, then compare eight rounding cases with nearest-even and toward-zero models; three replays per case |
@@ -63,7 +69,8 @@ cohorts and 14 saved-algorithm profiles completed and were audited. All 61
 instruction forms passed their exact controls after correcting E2M1 byte
 padding; six lower to INT8. The rounding diagnostic also completed. These
 register probes do not replace complete-GEMM shape coverage.
-Use `tensor-plan`/`tensor-run` for the current Tensor Core-only comparison.
+Use `tensor-plan`/`tensor-run` for the original bounded three-shape comparison;
+the paired-output follow-up uses the `outputs-*` flow below.
 The generic `jobs` command and historical control planners remain diagnostic
 tools; they do not enforce the current comparison's arithmetic-mode boundary.
 The Tensor Core planner reads the original native-summary artifact and checks
@@ -83,6 +90,13 @@ Do not use preliminary results as a complete ranking or silently rerun the
 failed case with weaker acceptance rules.
 
 Source, binary, protocol and prediction snapshots accompany the raw attempt.
+The paired-output follow-up uses `outputs-prepare`, the existing `native` and
+`summarize-native` commands, then `outputs-plan`/`outputs-run`. Execute the
+frozen confirmation jobs with `jobs`; summarize each cohort separately and
+use `profile-jobs`/`export-profiles` before `outputs-audit`. Its lower-precision
+shape list has eight candidates; TF32 retains three small rectangles. No
+full-FP32 CUDA-core or FP64 row is added. See the
+[declared output comparison](../plan.md#bf16fp32-output-and-shape-gap-declared-2026-10-10).
 Later analysis-driver additions do not replace that frozen measured binary.
 See the [protocol](../protocol.md) for numerical limits and input encodings and
 the [single maintained report](../../../docs/final-report.md#gb10-gemm-shapes-001-execution-2026-10-10)

@@ -1,6 +1,6 @@
 # Experiment intent
 
-`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-10 (Europe/London).
+`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-11 (Europe/London).
 
 Use one experiment, versioned in this repository and separate from the
 `flops-ceiling` package, to answer:
@@ -13,6 +13,8 @@ Use one experiment, versioned in this repository and separate from the
 Start with all GB10-supported Tensor Core modes, including integer and scaled variants.
 In one comparison setup, compare only data types whose GEMM uses Tensor Cores;
 keep full-FP32 CUDA-core measurements outside that comparison.
+Report both BF16 and FP32 GEMM outputs where supported, and run matched
+measurements to fill the output-format and best-shape comparison gaps.
 Resolve uncertainties through additional hypothesis-driven measurements within
 this experiment, using Nsight profiling where useful.
 Include theoretical hardware/throughput calculations alongside the GEMM tests,

@@ -1,12 +1,15 @@
 # Experiment plan: GB10 GEMM shapes
 
 Experiment ID: `GB10-GEMM-SHAPES-001`.
-Designed on 2026-10-09; revised on 2026-10-10 (Europe/London).
+Designed on 2026-10-09; revised on 2026-10-11 (Europe/London).
 **Status: the expanded sweep stopped at the user's direction after 712 cases.
 The revised small roofline/wave controls, native register probes and rounding
 diagnostic completed. The bounded Tensor Core-only setup also completed its
-108 cases and 102 saved-configuration captures. Broader mode/shape coverage
-remains incomplete; no
+108 cases and 102 saved-configuration captures. The paired BF16/FP32-output
+follow-up completed 465 discovery and 153 confirmation cases; all 593 selected
+configuration replays and the final numerical/native/traffic audits passed.
+Broader mode/shape coverage remains
+incomplete; no
 further large full-FP32, TF32 or FP64 cases are authorized by this plan.**
 This is the proposed procedure for one experiment with the purpose in
 [intent.md](intent.md) and technical design in [spec.md](spec.md). The following
@@ -30,6 +33,55 @@ do not change tolerances to admit the rejected algorithms. See the
 [maintained results report](../../docs/final-report.md#gb10-gemm-shapes-001-execution-2026-10-10).
 
 ## Questions and controlled comparisons
+
+### BF16/FP32 output and shape gap, declared 2026-10-10
+
+This follow-up extends the completed three-shape setup within the same
+experiment. It supersedes that setup's fixed 108-case bound for this follow-up
+only. Do not resume the stopped 22-shape queue. Preserve the restriction on
+large full-FP32, TF32 and FP64 work; FP32 **output** from lower-precision
+Tensor Core arithmetic remains eligible.
+
+1. Probe BF16 and FP32 output for each of the ten existing floating modes
+   with FP32 accumulation at 128×128×256 and 4096³ (TF32: 1024×1536×1024
+   instead of 4096³). Retain existing native FP16 and INT8 companions.
+   Enforce the documented datatype contract before GEMM execution, even if
+   heuristics return candidates. TF32/BF16 and FP16/BF16 output are excluded
+   from execution under that contract and retained in the coverage record.
+   Expected unsupported descriptor combinations are coverage outcomes; any
+   unexpected numerical/execution failure stops the driver. For each supported
+   row run four exhaustive small correctness cases using the unchanged input
+   and numerical rules, then a separate saved-algorithm native-counter capture.
+2. For lower-precision rows compare eight shapes: 1024×N×1024 for
+   N=1280/1536/1792, 1536³, 1024×1536×4096, 4096³, 6144³ and 8192³.
+   TF32 uses only the three small rectangles. The squares bracket known
+   lower-precision rates; the rectangle tests greater intensity at a full wave.
+   The small shapes test cache reuse and wave boundaries. No 12288³ extension.
+3. Freeze eligible rows, exact jobs, counts, theory and predictions before
+   performance tuning. Use the original conditional prediction rule: exact
+   output-tile multiples, full waves over 48 SMs, nominal storage <=18 MiB+8,
+   then greatest useful work; 128×256 for TF32, 128×128 otherwise, one block/SM.
+   Rates remain assumptions. Historical findings informed these candidates;
+   this is not a blind prediction or a complete analytical peak model.
+4. Discovery: three rotated rounds of five trials per mode/shape. Retain
+   100 warmups, untimed graph replay, 1000 GEMMs/trial when every dimension
+   is <=3072 and 100 otherwise; all other settings follow the current protocol.
+   Alternate the BF16/FP32 output order by round and shape, with matched inputs,
+   scaling, accumulation and timing. Tune both outputs independently.
+5. Freeze confirmation as the union of the top two shapes for each output
+   within a paired arithmetic family, plus each row's predicted shape. Include
+   both outputs at the union so shape and output comparisons remain matched.
+   Companion rows use their own top two plus prediction. Repeat three rotated
+   rounds of five trials with the same binary/settings. Retain all confirmation
+   shapes within 2% of the best as a leading group; if the best is not first
+   every round, also retain round winners and state the reversal.
+6. Profile every distinct selected mode/shape/opaque descriptor from discovery
+   and confirmation, separately from throughput timing. Require passing replay
+   validation and positive Tensor Core counters before reporting this as a
+   Tensor Core comparison. Audit all jobs/trials; report discovery and
+   confirmation separately, per-output best tested shapes, variability,
+   matched-shape output ratios, numerical limits, unsupported combinations
+   and remaining GEMM coverage gaps in the single maintained report.
 
 ### Theoretical calculations accompanying the comparisons
 

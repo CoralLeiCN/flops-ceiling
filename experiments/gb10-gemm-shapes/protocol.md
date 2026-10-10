@@ -10,6 +10,10 @@ declared before timing. Unresolved modes remain visible in the
 
 The current comparison setup is Tensor Core GEMM only, as specified in the
 [current plan](plan.md#current-comparison-setup-tensor-core-gemm-only).
+The [paired-output follow-up](plan.md#bf16fp32-output-and-shape-gap-declared-2026-10-10)
+adds BF16/FP32 output comparisons and bounded shape confirmation under the
+same arithmetic, input, timing and validation rules. Its datatype-contract
+guard excludes TF32/BF16-output and FP16/BF16-output before GEMM execution.
 Its guarded runner excludes full FP32 and requires validated native-mode
 evidence. All selected algorithm variants receive separate profiler checks;
 ordinary instructions used for supporting work are permitted. The original

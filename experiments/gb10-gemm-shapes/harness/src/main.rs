@@ -7,6 +7,7 @@ mod engine;
 mod ffi;
 mod inputs;
 mod native;
+mod outputs;
 mod roofline;
 mod run;
 mod tensor;
@@ -478,6 +479,12 @@ fn main() {
         Some("tensor-profile-plan")=>tensor::profiles(Path::new(&args[2]),Path::new(&args[3]),Path::new(&args[4])),
         Some("tensor-audit")=>tensor::audit(Path::new(&args[2]),Path::new(&args[3])),
         Some("tensor-theory")=>theory::analyze(Path::new(&args[2]),Path::new(&args[3]),Path::new(&args[4])),
+        Some("outputs-prepare")=>outputs::prepare(Path::new(&args[2])),
+        Some("outputs-plan")=>outputs::plan(Path::new(&args[2]),Path::new(&args[3])),
+        Some("outputs-run")=>outputs::execute(Path::new(&args[2]),Path::new(&args[3])),
+        Some("outputs-confirm-plan")=>outputs::confirmation(Path::new(&args[2]),Path::new(&args[3])),
+        Some("outputs-profile-plan")=>outputs::profiles(Path::new(&args[2]),Path::new(&args[3])),
+        Some("outputs-audit")=>outputs::audit(Path::new(&args[2]),Path::new(&args[3])),
         Some("compare")=>analysis::compare(Path::new(&args[2]),Path::new(&args[3]),Path::new(&args[4]),Path::new(&args[5])),
         Some("fixed-plan")=>analysis::fixed_plan(Path::new(&args[2]),Path::new(&args[3])),
         Some("rounding-compile")=>native::rounding_compile(Path::new(&args[2])),

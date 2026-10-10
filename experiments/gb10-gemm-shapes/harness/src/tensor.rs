@@ -168,6 +168,13 @@ pub fn profiles(setup: &Path, cohort: &Path, out: &Path) -> Result<()> {
         return Err("profile job output exists".into());
     }
     let groups = collect(setup, cohort)?;
+    profile_groups(groups, out)
+}
+
+pub(crate) fn profile_groups(groups: Vec<analysis::Group>, out: &Path) -> Result<()> {
+    if out.exists() {
+        return Err("profile job output exists".into());
+    }
     let mut seen = BTreeSet::new();
     let mut jobs = vec![];
     for group in groups {
@@ -188,7 +195,20 @@ pub fn profiles(setup: &Path, cohort: &Path, out: &Path) -> Result<()> {
 
 pub fn audit(root: &Path, out: &Path) -> Result<()> {
     let groups = collect(&root.join("design/setup.json"), &root.join("measurement"))?;
-    let profiles = run::read(&root.join("profile-analysis/summary.json"))?;
+    let verified = verify_profiles(&root.join("profile-analysis/summary.json"), &groups)?;
+    run::write(
+        out,
+        &json!({"experiment":"GB10-GEMM-SHAPES-001","source":root,
+        "modes":12,"groups":groups.len(),"cases":108,"trials":540,
+        "selected_variants_with_native_counter_evidence":verified,
+        "full_fp32_cases":0,"audit":"Exact Tensor Core-only setup, all 3x5 trials and validations checked; every selected variant replayed with positive Tensor Core counters. Supporting CUDA-core instructions are permitted. Local three-shape comparison, not an all-mode or global-optimum claim."}),
+    )?;
+    println!("PASS: 108 Tensor Core cases, 540 trials, {verified} native selected variants");
+    Ok(())
+}
+
+pub(crate) fn verify_profiles(source: &Path, groups: &[analysis::Group]) -> Result<usize> {
+    let profiles = run::read(source)?;
     let mut verified = BTreeSet::new();
     for p in profiles.as_array().ok_or("profiles array")? {
         let dir = Path::new(p["source"].as_str().ok_or("profile path")?);
@@ -223,7 +243,7 @@ pub fn audit(root: &Path, out: &Path) -> Result<()> {
         }
         verified.insert(json!([r["mode"], r["shape"], r["selected"]["opaque"]]).to_string());
     }
-    for g in &groups {
+    for g in groups {
         for file in &g.files {
             let r = run::read(file)?;
             let key = json!([r["mode"], r["shape"], r["selected"]["opaque"]]).to_string();
@@ -235,16 +255,5 @@ pub fn audit(root: &Path, out: &Path) -> Result<()> {
             }
         }
     }
-    run::write(
-        out,
-        &json!({"experiment":"GB10-GEMM-SHAPES-001","source":root,
-        "modes":12,"groups":groups.len(),"cases":108,"trials":540,
-        "selected_variants_with_native_counter_evidence":verified.len(),
-        "full_fp32_cases":0,"audit":"Exact Tensor Core-only setup, all 3x5 trials and validations checked; every selected variant replayed with positive Tensor Core counters. Supporting CUDA-core instructions are permitted. Local three-shape comparison, not an all-mode or global-optimum claim."}),
-    )?;
-    println!(
-        "PASS: 108 Tensor Core cases, 540 trials, {} native selected variants",
-        verified.len()
-    );
-    Ok(())
+    Ok(verified.len())
 }
