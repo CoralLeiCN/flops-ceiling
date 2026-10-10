@@ -31,6 +31,23 @@ do not change tolerances to admit the rejected algorithms. See the
 
 ## Questions and controlled comparisons
 
+### Theoretical calculations accompanying the comparisons
+
+Use the versioned [theory model](theory-model.json) and the
+[per-test calculations](spec.md#calculations-accompanying-each-gemm-test).
+Before future timing, `tensor-plan` freezes per-shape work, bytes, intensity,
+tile/wave/padding factors, clock and rate assumptions. Keep mode-specific
+Tensor Core rates unresolved until their basis is established; numeric
+sensitivity scenarios are not precision-specific GB10 peaks.
+
+For the completed Tensor Core-only cohort, run `tensor-theory RUN_ROOT
+MODEL_JSON OUTPUT_JSON` offline. Recheck the recorded shape/timing contract
+and device resources, retain rate variability, and join saved-algorithm L2
+evidence. Archive this as a new analysis record under the same experiment,
+with source/model hashes and exact command. Preserve the original frozen
+predictions and raw trials. This addition does not require new GPU timing,
+larger high-precision cases or a full-FP32 comparison row.
+
 ### Current comparison setup: Tensor Core GEMM only
 
 This scope supersedes instructions below that append full FP32 to a Tensor

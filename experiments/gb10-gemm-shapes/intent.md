@@ -15,5 +15,6 @@ In one comparison setup, compare only data types whose GEMM uses Tensor Cores;
 keep full-FP32 CUDA-core measurements outside that comparison.
 Resolve uncertainties through additional hypothesis-driven measurements within
 this experiment, using Nsight profiling where useful.
-Use compute throughput relative to data movement to guide shape selection;
+Include theoretical hardware/throughput calculations alongside the GEMM tests,
+and use compute throughput relative to data movement to guide shape selection;
 do not extend the large-shape sweeps for full FP32, TF32 or FP64.

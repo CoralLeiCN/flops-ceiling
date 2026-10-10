@@ -45,6 +45,12 @@
     "physical_core_utilization": "not an added goal; the user means comparing only Tensor Core arithmetic modes in one setup"
   },
   "native_counter_confirmed_tensor_rows": 13,
+  "theoretical_analysis": {
+    "model": "theory-model.json",
+    "measured_groups_analyzed": 36,
+    "per_mode_ops_per_cycle_per_sm": "unresolved; default numeric rates are illustrative sensitivity scenarios, not GB10 precision peaks",
+    "scope": "Offline interpretation and per-candidate future-plan calculations; no new GPU measurements"
+  },
   "control": "full FP32 PEDANTIC, zero Tensor Core instructions in the captured kernel",
   "fp64": {
     "correctness": "passed the four small complete-output checks",
@@ -89,7 +95,8 @@
     "native_padding_failure": "runs/2026-10-10T11-49-24Z-native-coverage/",
     "native_padding_corrected": "runs/2026-10-10T14-06-06Z-native-padding-corrected/",
     "mma_rounding": "runs/2026-10-10T14-07-10Z-mma-rounding-executed/",
-    "tensor_only_comparison": "runs/2026-10-10T20-40-39Z-tensor-only-comparison/"
+    "tensor_only_comparison": "runs/2026-10-10T20-40-39Z-tensor-only-comparison/",
+    "tensor_theory_analysis": "runs/2026-10-10T20-58-07Z-tensor-theory-analysis/"
   },
   "sources": [
     "https://docs.nvidia.com/dgx/dgx-spark/hardware.html",

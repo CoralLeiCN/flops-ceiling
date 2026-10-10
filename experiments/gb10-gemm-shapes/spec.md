@@ -56,6 +56,59 @@ precision and clock limitations stated; it is not a published hardware peak.
 Do not infer every precision's rate from the conditional 192 Tensor Core count
 or from the advertised sparse FP4 rate.
 
+### Calculations accompanying each GEMM test
+
+The user's requested theoretical calculations are implemented by the experiment
+harness using [theory-model.json](theory-model.json). New `tensor-plan` output
+includes the model and a calculation for every candidate before timing;
+`tensor-theory` joins the same calculations to existing validated results.
+Applying a model after measurement is labeled retrospective interpretation,
+not a replacement for the original prediction.
+
+For arithmetic mode `d`, use `P_d = S * R_d * f`, where `S=48` SMs,
+`R_d` is dense useful arithmetic operations per cycle per SM for the exact input,
+accumulator and scaling mode, and `f` is SM clock in Hz. An FMA counts as two
+operations. In convenient units, `P_d[teraops/s] = 48 * R_d * f[GHz] / 1000`.
+An MMA instruction's tile gives operations **per instruction**, not its issue
+rate; it cannot establish `R_d` without throughput evidence. The conditional
+192 Tensor Core count likewise does not establish `R_d`. Full FP32's
+`6144 * 2 * f` calculation is explanatory context outside the Tensor Core rows.
+
+The default clock is explicitly assumed to be 2.4 GHz. No per-mode GB10
+`R_d` ceiling has been established here, so the default leaves it unresolved.
+It evaluates illustrative rates 256/512/1024/2048/4096 operations/cycle/SM
+without assigning them to precisions. These imply 29.4912/58.9824/117.9648/
+235.9296/471.8592 teraops/s at that clock. An exact mode-name override must
+record its rate and source/assumption basis; its result remains conditional.
+Do not transfer accumulator-dependent RTX GB202 rates to GB10 or substitute
+the Spark specification's sparse FP4 marketing peak for a dense per-mode peak.
+
+For each shape record `F=2MNK`, encoded/padded bytes `Q`, `I=F/Q`, `Q/L2`,
+ideal compute time `F/P_d`, single-fetch memory time `Q/B`, ridge `P_d/B`, and
+the conditional cold single-fetch roofline `min(P_d, B*I)`. Use measured L2
+requests for a separate `I_L2`; L2 bandwidth is unresolved, so no L2 roofline
+is asserted. The warm repeated-operand benchmark may exceed the single-fetch
+DRAM scenario. Measured/assumed-compute ratios are labeled scenario ratios,
+not hardware utilization, and are never clamped to 100%.
+
+For a conventional split-K=1 kernel with assumed tile `T_M×T_N×T_K`, let
+`B_tiles=ceil(M/T_M)*ceil(N/T_N)` and `W=ceil(B_tiles/(48*r))` for `r` resident
+blocks/SM. Record wave efficiency `B_tiles/(48*r*W)`, output-tile efficiency
+`MN/(ceil(M/T_M)*T_M*ceil(N/T_N)*T_N)`, and K efficiency
+`K/(ceil(K/T_K)*T_K)`. Their product is a conditional useful-compute fraction
+under uniform full-tile work, not measured occupancy or a complete predictor.
+Actual grid, residency, split-K, padding and cache evidence must check those
+assumptions before explaining a ranking. The default two tile scenarios
+retain the earlier 128×256 and 128×128 proposals, with K tile 32 and r=1.
+
+This extends the [NVIDIA tiling/wave model](https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html)
+with the queried GB10 resources and the
+[published Spark bandwidth](https://docs.nvidia.com/dgx/dgx-spark/hardware.html).
+It does not turn the generic pasted example or another chip's specifications
+into a GB10 capability measurement.
+
+### Shape selection and preserved predictions
+
 The revised selection proposal is to find the smallest aligned shapes near a
 compute/memory knee that also provide enough output tiles for 48 SMs. Compare
 nearby wave boundaries and cache footprints, then test the assumptions with

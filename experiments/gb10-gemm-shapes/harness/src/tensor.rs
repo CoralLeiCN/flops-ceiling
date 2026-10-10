@@ -64,6 +64,7 @@ pub fn plan(native: &Path, out: &Path) -> Result<()> {
     let mut evidence = vec![];
     let mut predictions = vec![];
     let mut candidates = vec![];
+    let theory_model = theory::Model::defaults()?;
     for m in &modes {
         let proof = source
             .iter()
@@ -108,13 +109,14 @@ pub fn plan(native: &Path, out: &Path) -> Result<()> {
             candidates.push(json!({"mode":m,"shape":{"m":1024,"n":n,"k":1024},
                 "nominal_bytes_including_scalar_scale_storage":q,
                 "compulsory_ops_per_byte":2.0*1024.0*n as f64*1024.0/q as f64,
+                "theory":theory::evaluate(&theory_model, &serde_json::from_value(m.clone()).map_err(|e|e.to_string())?, Shape{m:1024,n,k:1024},q as u64,None)?,
                 "blocks_if_128x256":8*n/256,"blocks_if_128x128":8*n/128}));
         }
     }
     let setup = json!({"experiment":"GB10-GEMM-SHAPES-001","created_ms":now(),
         "execution_path":"tensor_core","phase":PHASE,"modes":modes,
         "native_evidence_source":native,"native_evidence":evidence,"jobs":jobs(&modes),
-        "cases":108,"trials":540,"nominal_model":candidates,
+        "cases":108,"trials":540,"nominal_model":candidates,"theory_model":theory_model,
         "hypothesis":"The middle rectangle leads conditionally on 128x256 or 128x128 tiles, split-K=1 and one block per SM. All encoded operands/output fit within 24 MiB nominally; increasing compulsory intensity alone does not imply increasing throughput. Different chosen kernels or residency can invalidate the wave prediction.",
         "prior_evidence":"Earlier small TF32 controls and the stopped 712-case Tensor Core sweep; local reproduction, not a blind global prediction.",
         "scope":"Twelve implemented native GEMM modes only. Full FP32 excluded. FP64 timing companion, register-only modes and sparse implementations remain outside this cohort. No physical-core saturation claim.",
@@ -141,7 +143,7 @@ pub fn execute(setup: &Path, out: &Path) -> Result<()> {
     run::jobs(&jobs_file, out)
 }
 
-fn collect(setup: &Path, cohort: &Path) -> Result<Vec<analysis::Group>> {
+pub(crate) fn collect(setup: &Path, cohort: &Path) -> Result<Vec<analysis::Group>> {
     let setup = run::read(setup)?;
     check_setup(&setup)?;
     if run::read(&cohort.join("ordered-jobs.json"))? != setup["jobs"] {

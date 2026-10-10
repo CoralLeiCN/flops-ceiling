@@ -1,0 +1,23 @@
+{
+  "experiment": "GB10-GEMM-SHAPES-001",
+  "sm_count": 48,
+  "cuda_cores": 6144,
+  "l2_bytes": 25165824,
+  "assumed_sm_clock_ghz": 2.4,
+  "advertised_memory_bandwidth_gbps": 273.0,
+  "tensor_rate_assumptions": {},
+  "illustrative_dense_ops_per_cycle_per_sm": [256.0, 512.0, 1024.0, 2048.0, 4096.0],
+  "tile_assumptions": [
+    {"m": 128, "n": 256, "k": 32, "resident_blocks_per_sm": 1},
+    {"m": 128, "n": 128, "k": 32, "resident_blocks_per_sm": 1}
+  ],
+  "provenance": {
+    "sm_count_and_l2": "Queried GB10 values; see capabilities.json and the per-case device records.",
+    "cuda_cores_and_memory_bandwidth": "https://docs.nvidia.com/dgx/dgx-spark/hardware.html",
+    "tiling_and_waves": "https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html",
+    "clock": "2.4 GHz is an explicit illustrative assumption, not a locked or measured in-kernel clock.",
+    "tensor_rates": "No per-mode GB10 operations/cycle/SM ceiling established here. The rate list is sensitivity analysis, not a mapping from precision to hardware peak. Do not substitute RTX GB202 rates, the conditional 192-core count, or sparse FP4 marketing performance.",
+    "rate_override_schema": "tensor_rate_assumptions maps an exact mode name (including accumulator/output/scales) to {ops_per_cycle_per_sm: positive number, basis: nonempty source/assumption description}. All supplied rates remain conditional model inputs.",
+    "tiles": "Illustrative conventional block tiles, split-K=1, uniform full-tile math and one resident block/SM; not an assertion about every selected library kernel."
+  }
+}

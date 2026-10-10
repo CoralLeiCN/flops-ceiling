@@ -45,6 +45,7 @@ artifact locations. Paths below are arguments, not literal output names.
 | `tensor-run SETUP_JSON OUTPUT` | Check the exact Tensor Core mode/shape/round queue before GPU work, then execute 108 cases; no full-FP32 phase |
 | `tensor-profile-plan SETUP_JSON COHORT OUTPUT_JSON` | Select every distinct measured mode/shape/opaque algorithm for separate profiling |
 | `tensor-audit RUN_ROOT OUTPUT_JSON` | Check all 540 trials and require a validated native Tensor Core replay for every measured algorithm variant |
+| `tensor-theory RUN_ROOT MODEL_JSON OUTPUT_JSON` | Offline per-mode/shape work, bytes, arithmetic intensity, conditional compute/roofline scenarios, tile/wave factors and measured-rate comparison; joins existing L2 evidence |
 | `fixed-plan DISCOVERY OUTPUT_JSON` | Freeze 45 neighboring-shape jobs using five saved algorithms without retuning |
 | `rounding-compile OUTPUT` | Compile the single-product FP16 MMA rounding diagnostic |
 | `rounding-execute COMPILED OUTPUT` | Verify fragment placement, then compare eight rounding cases with nearest-even and toward-zero models; three replays per case |
@@ -68,6 +69,13 @@ tools; they do not enforce the current comparison's arithmetic-mode boundary.
 The Tensor Core planner reads the original native-summary artifact and checks
 the corresponding validated GEMM results/captures. Its setup and prediction
 files belong in the external run directory, frozen before timing.
+New plans embed [theory-model.json](../theory-model.json) and per-candidate
+calculations. The default 2.4 GHz clock and operation-rate scenarios are
+explicit assumptions; unresolved per-mode GB10 rates are not hardware peaks.
+`tensor-theory` uses the model file named on the command line and existing
+`measurement/` and `traffic-audit.json` evidence, without GPU execution.
+Custom `tensor_rate_assumptions` entries use exact mode names and require a
+positive `ops_per_cycle_per_sm` and a nonempty `basis`. They remain conditional.
 The bounded setup completed all 108 cases / 540 trials, and `tensor-audit`
 verified native Tensor Core execution for all 102 selected configuration
 variants. `roofline-analyze` joined their separate traffic and occupancy captures.

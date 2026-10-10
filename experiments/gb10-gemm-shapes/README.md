@@ -27,6 +27,8 @@ separate from the package's general purpose and implementation specification.
 - [plan.md](plan.md): the execution phases and measurement protocol.
 - [protocol.md](protocol.md): implemented input and validation rules.
 - [capabilities.json](capabilities.json): observed coverage and unresolved modes.
+- [theory-model.json](theory-model.json): explicit hardware, clock, rate and tile
+  assumptions for per-test theoretical calculations and measured comparisons.
 - [eligible-modes.json](eligible-modes.json) and [predictions.json](predictions.json):
   frozen first-cohort modes and hardware-based shape predictions.
 - [fp64-predictions.json](fp64-predictions.json): the cancelled FP64 companion's

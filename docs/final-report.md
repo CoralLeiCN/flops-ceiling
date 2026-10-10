@@ -769,6 +769,60 @@ preparation and execution. The versioned
 and [harness](../experiments/gb10-gemm-shapes/harness/README.md) define the guarded
 comparison and separate native-path profiling.
 
+### Theoretical calculations alongside GEMM, 2026-10-10
+
+The experiment now has a versioned
+[theory model](../experiments/gb10-gemm-shapes/theory-model.json) and an offline
+`tensor-theory` analyzer. Future `tensor-plan` output freezes calculations for
+every candidate alongside its assumptions. Applying the analyzer to the
+completed Tensor Core-only cohort covered all **36 mode/shape groups and
+540 existing trials**, with no GPU rerun. Original predictions and raw evidence
+were preserved; this is retrospective interpretation of those measurements.
+
+The Tensor Core compute formula is `P = 48 * R * f`, where `R` is operations
+per cycle per SM for the exact arithmetic/accumulator mode and `f` is SM clock
+in Hz. The separate CUDA-core context is `6144 * 2 * f`; at an assumed 2.4 GHz
+it is 29.4912 TFLOPS and does not supply the Tensor Core ceiling. The analyzer
+also calculates 2MNK work, encoded bytes, arithmetic intensity, nominal L2
+capacity ratio, tile/padding/wave factors, ideal compute time, and a conditional
+single-fetch memory roofline. It joins the saved-algorithm L2 evidence separately.
+
+No GB10 per-mode `R` ceiling is established by this addition. Default per-mode
+capacities remain unresolved; sensitivity scenarios are explicitly assumptions,
+not precision-specific hardware specifications. At 48 SMs and an assumed
+2.4 GHz, the scenarios are:
+
+| Assumed dense operations/cycle/SM | Conditional teraops/s |
+| ---: | ---: |
+| 256 | 29.4912 |
+| 512 | 58.9824 |
+| 1024 | 117.9648 |
+| 2048 | 235.9296 |
+| 4096 | 471.8592 |
+
+For a worked BF16 example at **1024×1536×1024**, useful work is
+3,221,225,472 operations, nominal encoded storage including scalar descriptors
+is 11,534,344 bytes, and intensity is **279.2725 FLOPs/byte**. Choosing the
+illustrative R=1024 scenario gives 117.9648 TFLOPS, 27.3067 µs ideal compute
+time and a memory ridge of 432.1055 FLOPs/byte at the advertised 273 GB/s.
+The 128×256, one-block-per-SM model gives 48 blocks and one full wave;
+128×128 gives 96 blocks and two full waves. Both are conditional tile models.
+
+Measured BF16 throughput was **89.18 ± 0.66 TFLOPS**, about 75.6% of that
+assumed compute rate, not a measured hardware-utilization percentage. The
+nominal single-fetch DRAM scenario gives only 76.24 TFLOPS, below measurement,
+because it is not an upper bound on the warm repeated-operand workload.
+Separate Nsight evidence gives about 72.8 operations per L2 byte; sustainable
+L2 bandwidth remains unmeasured, so no L2 roofline is asserted.
+
+The release build, offline analysis, future-plan generation and explicit-rate
+override checks passed. Invalid zero bandwidth was rejected before output.
+Evidence is archived under
+`runs/2026-10-10T20-58-07Z-tensor-theory-analysis/`, with the model, source/binary
+hashes, exact driver, original user-provided note, per-group `theory.json`,
+prepared future plan and verification records. Journal RUN-0014 records this
+analysis; no new throughput or hardware-peak measurement is claimed.
+
 ### Native-format and rounding diagnostics, 2026-10-10
 
 All **61 compiled register instruction forms passed 549 exact checks**
