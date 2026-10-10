@@ -677,6 +677,98 @@ Evidence under the external experiment root:
 - `runs/2026-10-10T14-01-30Z-small-fixed-wave-control/`: fixed-descriptor
   hypothesis/jobs, 90 trials, six captures and joined analysis.
 
+### Tensor Core-only comparison, 2026-10-10
+
+The user's clarified setup compares only modes whose GEMM multiply-accumulate
+uses Tensor Cores. Full FP32 PEDANTIC is excluded; its earlier tables above
+are separate CUDA-core diagnostic controls. TF32 remains eligible with FP32
+storage. FP32 accumulation/output in a BF16, FP16 or low-bit row does **not**
+mean its multiplication ran on CUDA cores. Ordinary addressing, conversions,
+output stores and reductions can coexist with Tensor Core matrix arithmetic.
+This scope does not require proving utilization of every physical Tensor Core.
+
+The bounded common setup completed **108 cases / 540 trials**, all passing the
+unchanged numerical checks: 12 modes × three shapes × three rounds × five
+trials. All use cuBLASLt, M=K=1024, N=1280/1536/1792, deterministic inputs
+(the shared floating source or bounded integers), beta=0, 64 MiB workspace,
+100 warmups, an untimed graph replay
+and 1000 GEMMs per trial. Tuning, encoding and validation are outside timing;
+no historical trials are pooled. Mode and shape order rotate between rounds.
+The runner rejects unapproved modes or a changed queue before GPU work; a
+deliberately inserted full-FP32 compute mode was rejected in an offline check.
+
+Mean ± sample standard deviation over 15 trials, counting 2MNK useful
+operations. Floating rows use **TFLOPS**; the INT8 row uses **TOPS**. FP32
+accumulation/output is used except where the row explicitly says otherwise.
+Quantization and accumulator precision differ; these are throughput comparisons,
+not equivalent-accuracy claims.
+
+| Tensor Core arithmetic | N=1280 | N=1536 | N=1792 |
+| --- | ---: | ---: | ---: |
+| TF32 | 42.03 ± 0.26 | 49.16 ± 0.81 | 36.64 ± 0.74 |
+| BF16 | 77.97 ± 1.06 | 89.18 ± 0.66 | 68.68 ± 0.57 |
+| FP16, FP32 accumulation/output | 76.34 ± 1.90 | 88.18 ± 1.49 | 68.08 ± 1.00 |
+| FP16, native FP16 accumulation/output | 78.48 ± 0.61 | 91.52 ± 0.91 | 72.05 ± 0.64 |
+| FP8 E4M3×E4M3, scalar scales | 106.00 ± 5.41 | 105.69 ± 7.10 | 89.75 ± 3.89 |
+| FP8 E4M3×E5M2, scalar scales | 109.32 ± 2.15 | 107.99 ± 7.46 | 93.39 ± 6.15 |
+| FP8 E5M2×E4M3, scalar scales | 104.59 ± 4.87 | 106.16 ± 7.17 | 92.41 ± 1.98 |
+| MXFP8 E4M3×E4M3 | 119.68 ± 1.27 | 134.98 ± 1.26 | 117.18 ± 1.23 |
+| MXFP8 E4M3×E5M2 | 119.86 ± 0.91 | 134.38 ± 1.69 | 114.76 ± 2.45 |
+| MXFP8 E5M2×E4M3 | 119.70 ± 1.14 | 134.92 ± 1.83 | 117.08 ± 1.37 |
+| NVFP4 E2M1×E2M1 | 182.92 ± 2.05 | 202.93 ± 2.80 | 186.05 ± 1.87 |
+| Signed INT8, INT32 accumulation/output, TOPS | 101.73 ± 1.25 | 110.14 ± 1.17 | 108.64 ± 0.98 |
+
+The predeclared conditional wave model predicted N=1536. It led TF32, BF16,
+both FP16 rows, all three MXFP8 rows and NVFP4 in every round. Scalar FP8
+has a leading pair N=1280/1536: their means differ by less than 2% and the
+order reverses between rounds. INT8's N=1536/1792 means also differ by less
+than 2%, so retain both as a local leading group. This applies the experiment's
+practical tie rule descriptively; it is not the cancelled discovery/confirmation
+procedure or a statistical confidence interval. Selected algorithms vary, so
+these tuned results alone do not isolate scheduling-wave effects.
+
+All **102 distinct (mode, shape, opaque descriptor) variants** selected during
+timing were replayed separately in Nsight, three single-GEMM launches each.
+Every replay passed validation and recorded positive Tensor Core instructions;
+the audit matched every timed variant to its capture. These are 102 saved
+configurations, not necessarily 102 different kernel implementations. Supporting
+FMA instructions and reduction kernels are permitted; **zero full-FP32 cases**
+entered this cohort. Profiler durations are excluded from the throughput table.
+
+At N=1536, the actual grids contained 48 blocks for TF32, BF16 and FP16/FP32;
+96 for MXFP8 and NVFP4; 88 for scalar FP8; and 192 for INT8. All these examples
+had a one-block-per-SM shared-memory limit. Scalar FP8 selected a kernel named
+`128x144x128`, outside the predeclared 128×128/128×256 tile assumptions. Thus
+the same 48 SMs do not imply the same scheduling waves or best shape for every
+Tensor Core datatype. The saved traffic analysis also distinguishes compulsory
+bytes from actual L2 requests: at the middle shape BF16 has about 279 nominal
+FLOPs/byte versus 72.8 per measured L2 byte. Nominal intensity is not a measured
+memory-traffic bound for this warm repeated workload.
+
+The 128 measurement-period telemetry samples span 35–65°C, 4.92–82.06 W,
+0–96% utilization and 214–2554 MHz SM clocks, including idle periods. Automatic
+clocks remained enabled; memory-clock and power-limit readings were unavailable.
+No new build, execution or numerical failure occurred during the measured
+cohort or its profiler replays. Preparation failures and their fixes are
+preserved in the external journal.
+
+This is a local three-shape comparison, not a new global-optimum search or
+complete coverage of every supported mode. Native FP64's different timing
+companion remains unexecuted; FP6, additional FP4/MX and integer pairs and
+sparse GEMM still have complete-GEMM implementation or coverage gaps. The
+earlier 712-case sweep already contained only Tensor Core rows, but remains
+incomplete and separate from this batch.
+
+Evidence: external experiment directory
+`runs/2026-10-10T20-40-39Z-tensor-only-comparison/` contains the frozen setup,
+conditional predictions, source/binary hashes, exact driver, 108 validated
+results, per-round rankings, 102 captures, `tensor-audit.json` and
+`traffic-audit.json`. Mixed-precision journals RUN-0012/RUN-0013 record
+preparation and execution. The versioned
+[plan](../experiments/gb10-gemm-shapes/plan.md#current-comparison-setup-tensor-core-gemm-only)
+and [harness](../experiments/gb10-gemm-shapes/harness/README.md) define the guarded
+comparison and separate native-path profiling.
+
 ### Native-format and rounding diagnostics, 2026-10-10
 
 All **61 compiled register instruction forms passed 549 exact checks**

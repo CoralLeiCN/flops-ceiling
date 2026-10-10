@@ -4,7 +4,9 @@ Experiment ID: `GB10-GEMM-SHAPES-001`.
 Designed on 2026-10-09; revised on 2026-10-10 (Europe/London).
 **Status: the expanded sweep stopped at the user's direction after 712 cases.
 The revised small roofline/wave controls, native register probes and rounding
-diagnostic completed. Broader mode/shape coverage remains incomplete; no
+diagnostic completed. The bounded Tensor Core-only setup also completed its
+108 cases and 102 saved-configuration captures. Broader mode/shape coverage
+remains incomplete; no
 further large full-FP32, TF32 or FP64 cases are authorized by this plan.**
 This is the proposed procedure for one experiment with the purpose in
 [intent.md](intent.md) and technical design in [spec.md](spec.md). The following
@@ -28,6 +30,48 @@ do not change tolerances to admit the rejected algorithms. See the
 [maintained results report](../../docs/final-report.md#gb10-gemm-shapes-001-execution-2026-10-10).
 
 ## Questions and controlled comparisons
+
+### Current comparison setup: Tensor Core GEMM only
+
+This scope supersedes instructions below that append full FP32 to a Tensor
+Core sweep. Preserve those frozen manifests and the separate FP32 diagnostics
+as historical evidence. The user's clarification concerns which arithmetic
+modes share the setup, not proving utilization of every physical Tensor Core.
+
+Use `tensor-plan` and `tensor-run` for a bounded common-shape comparison of the
+12 validated complete-GEMM Tensor Core rows. The planner requires their native
+counter and correctness evidence. The runner checks the exact mode definitions,
+shapes, rounds and phase before starting a child; full FP32 and unverified
+rows are rejected. FP64 has native DMMA evidence but is not included in this
+common cohort: its existing harness uses different timing boundaries and its
+small-shape performance comparison remains separately unexecuted. Register-only
+FP6/FP4/unsigned-integer probes do not become GEMM rows by relabeling them.
+
+**Bounded verification, declared before execution:** M=K=1024, N=1280, 1536,
+1792 for all 12 rows; three rotated rounds, five trials per case: **108 cases /
+540 trials**. Retain seed 42, the existing encodings/acceptance limits, beta=0,
+64 MiB workspace, validated heuristic/split-K search, 100 warmups, an untimed
+graph replay and 1000 GEMMs per trial. Rotate shape order by round and mode
+order by round plus shape position. Stop on the first failed case. Do not
+automatically extend shapes or append another execution path.
+
+This is a setup verification and a local scheduling/intensity comparison,
+informed by earlier results, not a new global-optimum search. For each format,
+freeze encoded compulsory bytes and FLOPs/byte. The largest FP32-storage case
+uses 18 MiB, below the queried 24 MiB L2; lower-bit rows use less. Under the
+conditional 128×256 tile, split-K=1, one-block-per-SM model, 40/48/56 blocks
+predict the middle rectangle leads despite monotonically increasing nominal
+intensity. With 128×128 tiles the block counts are 80/96/112 and the same
+middle-shape prediction follows. This is conditional, not a claim that the
+library uses either tile or that every datatype has the same compute ceiling.
+
+Profile every distinct measured (mode, shape, opaque algorithm) separately,
+three single-GEMM launches per capture, then audit that every measured variant
+has positive Tensor Core instruction evidence and passing replay validation.
+Keep profiler timings out of the ranking. Report all three shapes per row with
+variation and round means, and preserve reversals/ties. Original large-shape
+observations and predictions remain separate; this cohort cannot establish
+the best shape across the earlier search or close all-mode implementation gaps.
 
 ### Current execution rule: theory before further sizes
 

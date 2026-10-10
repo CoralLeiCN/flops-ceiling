@@ -8,7 +8,14 @@ ranking or confirmation. Input rules, predictions and tolerances remain as
 declared before timing. Unresolved modes remain visible in the
 [capability registry](capabilities.json).
 
-The prepared cohort contains 12 Tensor Core rows and one full FP32 control.
+The current comparison setup is Tensor Core GEMM only, as specified in the
+[current plan](plan.md#current-comparison-setup-tensor-core-gemm-only).
+Its guarded runner excludes full FP32 and requires validated native-mode
+evidence. All selected algorithm variants receive separate profiler checks;
+ordinary instructions used for supporting work are permitted. The original
+mixed manifest below is preserved as historical design, not the current queue.
+
+The originally prepared cohort contains 12 Tensor Core rows and one full FP32 control.
 All 56 small correctness cases passed across 14 probed rows. Nsight captured
 generic Tensor Core instructions for the 12 eligible Tensor Core rows, and zero
 for the FP32 control and tested FP64 kernel. Follow-up profiling resolved the
@@ -82,6 +89,7 @@ the original numerical criteria before tuning. Repeat the small checks and
 it with the earlier stopped prefix. The original predictions are unchanged.
 
 Predictions, final eligible rows and result counts must be frozen before any
-performance tuning. The plan's 22 shapes, three rounds, five trials, warmup,
-graph timing and confirmation rules apply. Missing complete-GEMM implementations
+performance tuning. Use the current plan's bounded shapes and counts; the
+original 22-shape queue remains stopped. Retain three rounds, five trials,
+warmup and graph timing. Missing complete-GEMM implementations
 cannot be counted as measured modes by substituting register-only probes.

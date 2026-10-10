@@ -41,6 +41,10 @@ artifact locations. Paths below are arguments, not literal output names.
 | `audit-native RUN_ROOT OUTPUT_JSON` | Audit all recorded controls and join the exported counters with compiled SASS; report widening to INT8 separately |
 | `fp64-plan OUTPUT` | Freeze the separate FP64 shape jobs and 768³ prediction |
 | `jobs JOBS OUTPUT` | Execute an explicit ordered companion cohort, stopping on the first unsuccessful case |
+| `tensor-plan NATIVE_SUMMARY OUTPUT` | Freeze the bounded 12-mode Tensor Core-only setup, requiring existing native complete-GEMM evidence |
+| `tensor-run SETUP_JSON OUTPUT` | Check the exact Tensor Core mode/shape/round queue before GPU work, then execute 108 cases; no full-FP32 phase |
+| `tensor-profile-plan SETUP_JSON COHORT OUTPUT_JSON` | Select every distinct measured mode/shape/opaque algorithm for separate profiling |
+| `tensor-audit RUN_ROOT OUTPUT_JSON` | Check all 540 trials and require a validated native Tensor Core replay for every measured algorithm variant |
 | `fixed-plan DISCOVERY OUTPUT_JSON` | Freeze 45 neighboring-shape jobs using five saved algorithms without retuning |
 | `rounding-compile OUTPUT` | Compile the single-product FP16 MMA rounding diagnostic |
 | `rounding-execute COMPILED OUTPUT` | Verify fragment placement, then compare eight rounding cases with nearest-even and toward-zero models; three replays per case |
@@ -58,6 +62,15 @@ cohorts and 14 saved-algorithm profiles completed and were audited. All 61
 instruction forms passed their exact controls after correcting E2M1 byte
 padding; six lower to INT8. The rounding diagnostic also completed. These
 register probes do not replace complete-GEMM shape coverage.
+Use `tensor-plan`/`tensor-run` for the current Tensor Core-only comparison.
+The generic `jobs` command and historical control planners remain diagnostic
+tools; they do not enforce the current comparison's arithmetic-mode boundary.
+The Tensor Core planner reads the original native-summary artifact and checks
+the corresponding validated GEMM results/captures. Its setup and prediction
+files belong in the external run directory, frozen before timing.
+The bounded setup completed all 108 cases / 540 trials, and `tensor-audit`
+verified native Tensor Core execution for all 102 selected configuration
+variants. `roofline-analyze` joined their separate traffic and occupancy captures.
 Do not use preliminary results as a complete ranking or silently rerun the
 failed case with weaker acceptance rules.
 

@@ -11,6 +11,8 @@ Use one experiment, versioned in this repository and separate from the
    specifications, and do measurements support that proposal?
 
 Start with all GB10-supported Tensor Core modes, including integer and scaled variants.
+In one comparison setup, compare only data types whose GEMM uses Tensor Cores;
+keep full-FP32 CUDA-core measurements outside that comparison.
 Resolve uncertainties through additional hypothesis-driven measurements within
 this experiment, using Nsight profiling where useful.
 Use compute throughput relative to data movement to guide shape selection;

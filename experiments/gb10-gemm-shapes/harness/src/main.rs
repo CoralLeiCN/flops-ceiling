@@ -9,6 +9,7 @@ mod inputs;
 mod native;
 mod roofline;
 mod run;
+mod tensor;
 use ffi::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -471,6 +472,10 @@ fn main() {
         Some("execute-native")=>native::execute(Path::new(&args[2]),Path::new(&args[3])),
         Some("fp64-plan")=>run::fp64_plan(Path::new(&args[2])),
         Some("jobs")=>run::jobs(Path::new(&args[2]),Path::new(&args[3])),
+        Some("tensor-plan")=>tensor::plan(Path::new(&args[2]),Path::new(&args[3])),
+        Some("tensor-run")=>tensor::execute(Path::new(&args[2]),Path::new(&args[3])),
+        Some("tensor-profile-plan")=>tensor::profiles(Path::new(&args[2]),Path::new(&args[3]),Path::new(&args[4])),
+        Some("tensor-audit")=>tensor::audit(Path::new(&args[2]),Path::new(&args[3])),
         Some("compare")=>analysis::compare(Path::new(&args[2]),Path::new(&args[3]),Path::new(&args[4]),Path::new(&args[5])),
         Some("fixed-plan")=>analysis::fixed_plan(Path::new(&args[2]),Path::new(&args[3])),
         Some("rounding-compile")=>native::rounding_compile(Path::new(&args[2])),

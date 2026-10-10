@@ -3,9 +3,14 @@
 Experiment ID: `GB10-GEMM-SHAPES-001`.
 Last reviewed with the user: 2026-10-10 (Europe/London).
 Status: revised on 2026-10-10 to use arithmetic intensity and compute/bandwidth
-balance. The expanded sweep stopped at the user's direction after 712 cases;
+balance and a Tensor Core-only comparison setup. Full-FP32 CUDA-core controls
+remain separate historical diagnostics. The expanded sweep stopped at the
+user's direction after 712 cases;
 no further large full-FP32, TF32 or FP64 cases will run. Small theory-guided
 controls and profiling completed (42 cases / 210 trials, 14 captures).
+The subsequent Tensor Core-only setup completed 108 cases / 540 trials across
+12 modes; all 102 selected configuration variants passed native-path profiling.
+This is a local three-shape comparison, not complete all-mode coverage.
 Split-K variants pass the unchanged numerical
 tolerance, and FP64 native DMMA attribution is resolved. No all-mode winner
 is established by the incomplete sweep. The 61 native register forms and the

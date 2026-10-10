@@ -107,11 +107,25 @@ and warm-cache reuse suffice to predict the winner; failure is a valid outcome.
 
 ## Coverage
 
-The target is this host's DGX Spark / GB10. Start with all natively supported
-Tensor Core modes, including integer and scaled variants. As a diagnostic control,
-the proposed design adds full FP32 CUDA-core GEMM after the Tensor Core measurements
-within the same experiment. Dense, structured-sparse, binary and different-backend
-comparisons remain distinct result groups.
+The target is this host's DGX Spark / GB10. The comparison setup includes only
+data types whose GEMM multiply-accumulate uses Tensor Cores, including integer
+and scaled variants. This is the user's meaning of “all the Tensor Cores”; it
+does not add a requirement to prove simultaneous utilization of every physical
+Tensor Core. Full FP32 PEDANTIC uses CUDA-core arithmetic and is excluded from
+this setup. Preserve its existing diagnostic evidence separately; do not append
+a full-FP32 phase to new Tensor Core comparisons. TF32 remains eligible despite
+using FP32 storage, because its matrix arithmetic uses Tensor Cores.
+
+Eligibility concerns the matrix arithmetic. Address calculations, loads/stores,
+conversions, epilogues and split-K reductions may use ordinary GPU instructions.
+Their presence does not make a Tensor Core GEMM a full-FP32 CUDA-core GEMM.
+Require validated complete GEMM plus native instruction/counter evidence;
+neither the storage datatype nor `compute != FP32_PEDANTIC` proves eligibility.
+Keep accumulator, output, scaling, sparsity and backend explicit. Compare shapes
+within each row and compare datatype throughput only at matched shapes/settings,
+without treating different numerical precision as identical accuracy. Integer
+rates remain TOPS, floating rates TFLOPS. Dense, structured-sparse, binary and
+different-backend comparisons remain distinct result groups within the experiment.
 
 The following is a capability checklist, **not a support claim**. Enumerate
 legal A/B pairs, accumulator variants, scale formats/block sizes and sparsity

@@ -34,6 +34,16 @@
     "limitations": "Not exhaustive algorithm enumeration; no-candidate results establish only failure of the queried library configuration."
   },
   "eligible_gemm_rows": "eligible-modes.json",
+  "current_comparison": {
+    "execution_path": "Tensor Core GEMM only",
+    "implemented_common_cohort_rows": 12,
+    "mode_source": "tensor-plan reads eligible-modes.json excluding the historical full-FP32 control, and requires native complete-GEMM evidence for every remaining row",
+    "full_fp32": "excluded; preserve existing CUDA-core diagnostics separately",
+    "measurement": "108 cases / 540 trials, 12 modes at three common small shapes, three rounds of five; all numerical checks passed",
+    "attribution": "102 distinct measured mode/shape/opaque descriptors replayed with passing validation and positive Tensor Core counters; zero full-FP32 cases",
+    "fp64": "native DMMA confirmed; separate small-shape timing comparison still unexecuted",
+    "physical_core_utilization": "not an added goal; the user means comparing only Tensor Core arithmetic modes in one setup"
+  },
   "native_counter_confirmed_tensor_rows": 13,
   "control": "full FP32 PEDANTIC, zero Tensor Core instructions in the captured kernel",
   "fp64": {
@@ -54,7 +64,7 @@
     {"family": "structured-sparse GEMM", "status": "not implemented in this harness; historical sparse register probes do not close the shape-comparison gap"},
     {"family": "additional native accumulator/input combinations", "status": "not fully enumerated; library output variants were inventoried but only the selected output policy was executed"}
   ],
-  "measurement_status": "expanded sweep stopped at user direction after 712 results / 3560 trials; 184 of 264 groups have three rounds, the others two; full FP32 phase never started. Revised small roofline and fixed-wave controls completed 42 results / 210 trials with 14 separate profiles. No complete all-mode ranking or large high-precision continuation.",
+  "measurement_status": "expanded sweep stopped at user direction after 712 results / 3560 trials; 184 of 264 groups have three rounds, the others two; full FP32 phase never started. Revised small roofline and fixed-wave controls completed 42 results / 210 trials with 14 separate profiles. The later Tensor Core-only common setup completed 108 results / 540 trials with native attribution of all 102 selected descriptor variants. No complete all-mode ranking or large high-precision continuation.",
   "native_register_followup": {
     "compiled_forms": 61,
     "validated_forms": 61,
@@ -78,7 +88,8 @@
     "small_fixed_wave_control": "runs/2026-10-10T14-01-30Z-small-fixed-wave-control/",
     "native_padding_failure": "runs/2026-10-10T11-49-24Z-native-coverage/",
     "native_padding_corrected": "runs/2026-10-10T14-06-06Z-native-padding-corrected/",
-    "mma_rounding": "runs/2026-10-10T14-07-10Z-mma-rounding-executed/"
+    "mma_rounding": "runs/2026-10-10T14-07-10Z-mma-rounding-executed/",
+    "tensor_only_comparison": "runs/2026-10-10T20-40-39Z-tensor-only-comparison/"
   },
   "sources": [
     "https://docs.nvidia.com/dgx/dgx-spark/hardware.html",
