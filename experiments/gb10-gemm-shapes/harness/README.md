@@ -1,0 +1,68 @@
+# Experiment harness
+
+Rust/Cargo driver for `GB10-GEMM-SHAPES-001`. It uses the parent package's
+private CUDA/cuBLASLt ABI and has its own mode, input, validation and run logic.
+It does not add public package APIs. Build from the repository root:
+
+```sh
+cargo build --release --offline --locked --manifest-path experiments/gb10-gemm-shapes/harness/Cargo.toml
+```
+
+Invoke subcommands through the same `cargo run --release --offline --locked
+--manifest-path ... --` prefix. All output directories must be unique external
+artifact locations. Paths below are arguments, not literal output names.
+
+| Subcommand | Purpose |
+| --- | --- |
+| `inventory OUTPUT` | Device queries and cuBLASLt descriptor/heuristic inventory; no GEMM timing |
+| `validate INVENTORY OUTPUT` | Four exhaustive small correctness cases per candidate arithmetic row; inspect `failed-modes.json` before continuing |
+| `native VALIDATION OUTPUT` | Saved-algorithm correctness probes under the pinned, network-disabled Nsight container |
+| `summarize-native VALIDATION NATIVE OUTPUT` | Offline counter export and eligibility list; zero counters leave native support unresolved |
+| `predict ELIGIBLE OUTPUT_JSON` | Reproduce the conditional model in the experiment spec; run before new performance tuning |
+| `sweep ELIGIBLE OUTPUT` | Frozen 22-shape/three-round/five-trial sweep; stop on the first unsuccessful case |
+| `case JOB_JSON OUTPUT` | Internal single-case worker; saved descriptor replay verifies mode, shape, device/library and algorithm compatibility |
+| `audit-partial ATTEMPT_ROOT OUTPUT_JSON` | Audit the saved stopped sweep, its ordered prefix, failure and telemetry |
+| `audit-stopped ATTEMPT_ROOT OUTPUT_JSON` | Audit a documented user-stopped prefix, distinguish missing parent exit evidence, and report per-shape round coverage and nominal intensity |
+| `roofline-plan ELIGIBLE OUTPUT` | Freeze the 24 small FP32/TF32 cases and qualified compulsory/tiled traffic model; no GPU work |
+| `roofline-fixed-plan COHORT OUTPUT` | Freeze 18 small neighboring-shape cases using the saved middle-rectangle algorithms; no retuning or fallback |
+| `roofline-analyze RUN_ROOT OUTPUT_JSON` | Audit three-round rates and saved-algorithm captures, normalize profiler units, and join nominal bytes, measured L2 requests and telemetry |
+| `summarize COHORT PREDICTIONS OUTPUT` | Require a complete three-round cohort, audit rates and write rankings |
+| `confirm DISCOVERY PREDICTIONS FROZEN_BINARY OUTPUT` | Select top two, predicted shapes and baseline, deduplicate, then run three confirmation rounds with the frozen benchmark binary |
+| `preflight ELIGIBLE OUTPUT` | Sampled validation at 6144³, 12288³ and 1024×1280×4096 before throughput timing |
+| `diagnose-fp16 OUTPUT` | Eight-shape numerical comparison of FP16 split-K and decoded-input FP32 control; three untimed replays |
+| `analyze-numerical DIAGNOSTIC OUTPUT_JSON` | Compare recorded GPU outputs and CPU reduction references |
+| `diagnostic-profile ALGORITHM_JSON OUTPUT` | Capture the specified numerical diagnostic, including an expected validation failure |
+| `profile-selection DISCOVERY PREDICTIONS OUTPUT_JSON` | Select saved algorithms for the plan's shape diagnostics |
+| `profile-jobs JOBS OUTPUT` | Run explicit saved-algorithm Nsight jobs sequentially in the pinned container |
+| `export-profiles PROFILES OUTPUT` | Export per-kernel counters and SASS offline |
+| `compare DISCOVERY CONFIRMATION PREDICTIONS OUTPUT_JSON` | Audit both cohorts and apply the declared leading-group rule |
+| `compile-native OUTPUT` | Compile 61 PTX MMA forms without GPU execution; inspect SASS to distinguish direct formats from compiler lowering |
+| `execute-native COMPILED OUTPUT` | Nine exact register-operand checks per compiled form; profiler ranges mark one launch per form |
+| `audit-native RUN_ROOT OUTPUT_JSON` | Audit all recorded controls and join the exported counters with compiled SASS; report widening to INT8 separately |
+| `fp64-plan OUTPUT` | Freeze the separate FP64 shape jobs and 768³ prediction |
+| `jobs JOBS OUTPUT` | Execute an explicit ordered companion cohort, stopping on the first unsuccessful case |
+| `fixed-plan DISCOVERY OUTPUT_JSON` | Freeze 45 neighboring-shape jobs using five saved algorithms without retuning |
+| `rounding-compile OUTPUT` | Compile the single-product FP16 MMA rounding diagnostic |
+| `rounding-execute COMPILED OUTPUT` | Verify fragment placement, then compare eight rounding cases with nearest-even and toward-zero models; three replays per case |
+
+The first attempt stopped at FP16/FP32-output 6144³ numerical validation.
+Inventory, small validation, native probes, prediction generation, sweep
+stop behavior, partial audit, numerical diagnosis and four saved-algorithm
+Nsight captures were exercised. Split-K variants pass the original FP16
+criterion; the revised floating-point search also passed the large preflight.
+The expanded sweep was stopped at the user's direction after 712 cases;
+the complete-cohort confirmation queue was cancelled. The revised small
+roofline controls use explicit `jobs`, not the older `sweep`/`confirm`/`fp64-plan`
+commands, which retain their original large-shape behavior. The two small
+cohorts and 14 saved-algorithm profiles completed and were audited. All 61
+instruction forms passed their exact controls after correcting E2M1 byte
+padding; six lower to INT8. The rounding diagnostic also completed. These
+register probes do not replace complete-GEMM shape coverage.
+Do not use preliminary results as a complete ranking or silently rerun the
+failed case with weaker acceptance rules.
+
+Source, binary, protocol and prediction snapshots accompany the raw attempt.
+Later analysis-driver additions do not replace that frozen measured binary.
+See the [protocol](../protocol.md) for numerical limits and input encodings and
+the [single maintained report](../../../docs/final-report.md#gb10-gemm-shapes-001-execution-2026-10-10)
+for observations and external evidence. No raw measurements belong in Git.

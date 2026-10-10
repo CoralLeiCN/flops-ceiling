@@ -1,0 +1,89 @@
+{
+  "experiment": "GB10-GEMM-SHAPES-001",
+  "reviewed": "2026-10-10",
+  "inventory_complete": false,
+  "device": {
+    "name": "NVIDIA GB10",
+    "compute_capability": "12.1",
+    "streaming_multiprocessors": 48,
+    "cuda_cores_published": 6144,
+    "cuda_cores_per_sm_derived": 128,
+    "l2_bytes": 25165824,
+    "max_threads_per_sm": 1536,
+    "max_blocks_per_sm": 24,
+    "registers_per_sm": 65536,
+    "shared_memory_bytes_per_sm": 102400,
+    "tensor_cores_per_sm": null,
+    "tensor_cores_per_sm_status": "not independently established for GB10 in this experiment",
+    "tensor_core_count_estimate": {
+      "assumed_per_sm": 4,
+      "derived_total": 192,
+      "derivation": "48 queried SMs * 4 assumed Tensor Cores per SM",
+      "status": "conditional architecture-based estimate; not a confirmed GB10 specification or device measurement",
+      "assumption": "GB10 shares the four fifth-generation Tensor Cores per SM documented for RTX Blackwell GB202",
+      "source": "https://images.nvidia.com/aem-dam/Solutions/geforce/blackwell/nvidia-rtx-blackwell-gpu-architecture.pdf#page=10"
+    }
+  },
+  "library_inventory": {
+    "cublasLt": "13.1.1.3",
+    "descriptor_configurations": 263,
+    "shapes_per_configuration": 2,
+    "checks": 526,
+    "checks_returning_candidates": 64,
+    "layout": "column-major TN views; default epilogue; 64 MiB workspace; 32 requested heuristics",
+    "limitations": "Not exhaustive algorithm enumeration; no-candidate results establish only failure of the queried library configuration."
+  },
+  "eligible_gemm_rows": "eligible-modes.json",
+  "native_counter_confirmed_tensor_rows": 13,
+  "control": "full FP32 PEDANTIC, zero Tensor Core instructions in the captured kernel",
+  "fp64": {
+    "correctness": "passed the four small complete-output checks",
+    "library_descriptor": "DMMA",
+    "sass": "DMMA.8x8x4 instructions present",
+    "generic_tensor_instruction_counter": 0,
+    "fp64_dmma_instruction_counter": 16384,
+    "status": "native DMMA confirmed by specific FP64 pipeline counter and SASS; outside the frozen 13-row performance cohort"
+  },
+  "uncovered_groups": [
+    {"family": "FP8 E5M2 x E5M2", "status": "native QMMA register controls passed; no candidates in tested cuBLASLt configurations; complete GEMM implementation missing"},
+    {"family": "FP6 E2M3/E3M2 and mixed low-bit pairs", "status": "all 25 ordered low-bit pairs passed unscaled and MX register controls with QMMA/SF evidence; complete GEMM implementations missing for library gaps"},
+    {"family": "unscaled FP4 and MXFP4/MXFP6", "status": "corrected padded-FP4 and packed MXFP4 register controls passed with native QMMA/OMMA evidence; complete GEMM implementations missing for library gaps"},
+    {"family": "unsigned/mixed INT8", "status": "four signedness pairs passed native IMMA register controls; complete GEMM implementations missing for library gaps"},
+    {"family": "INT4/UINT4", "status": "four signedness pairs passed exact controls but compiler widened them to INT8 IMMA; this route does not establish native 4-bit arithmetic; complete GEMM missing"},
+    {"family": "binary AND/XOR-popcount", "status": "exact controls passed through compiler-lowered INT8 IMMA; native binary instruction execution not established; complete GEMM missing"},
+    {"family": "structured-sparse GEMM", "status": "not implemented in this harness; historical sparse register probes do not close the shape-comparison gap"},
+    {"family": "additional native accumulator/input combinations", "status": "not fully enumerated; library output variants were inventoried but only the selected output policy was executed"}
+  ],
+  "measurement_status": "expanded sweep stopped at user direction after 712 results / 3560 trials; 184 of 264 groups have three rounds, the others two; full FP32 phase never started. Revised small roofline and fixed-wave controls completed 42 results / 210 trials with 14 separate profiles. No complete all-mode ranking or large high-precision continuation.",
+  "native_register_followup": {
+    "compiled_forms": 61,
+    "validated_forms": 61,
+    "exact_checks": 549,
+    "output_values_checked": 70272,
+    "direct_requested_format_forms": 55,
+    "compiler_lowered_to_int8_forms": 6,
+    "limitation": "finite register controls and SASS/counter attribution, not complete GEMM or exhaustive input validation; initial E2M1 byte-padding failure preserved separately"
+  },
+  "evidence_root": "/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/",
+  "evidence": {
+    "device_and_library": "runs/2026-10-10T11-04-00Z-inventory/",
+    "small_correctness": "runs/2026-10-10T11-07-57Z-correctness/",
+    "native_probes": "runs/2026-10-10T11-10-00Z-native-probes/",
+    "stopped_sweep": "runs/2026-10-10T11-15-29Z-shape-sweep/",
+    "numerical_followup": "runs/2026-10-10T11-40-10Z-numerical-followup/",
+    "numerical_profiles": "runs/2026-10-10T11-41-46Z-numerical-profiles/",
+    "bf16_preflight_stop": "runs/2026-10-10T11-43-30Z-expanded-fp16-sweep/",
+    "expanded_float_sweep": "runs/2026-10-10T11-44-53Z-expanded-float-sweep/",
+    "small_roofline_control": "runs/2026-10-10T13-58-25Z-small-roofline-control/",
+    "small_fixed_wave_control": "runs/2026-10-10T14-01-30Z-small-fixed-wave-control/",
+    "native_padding_failure": "runs/2026-10-10T11-49-24Z-native-coverage/",
+    "native_padding_corrected": "runs/2026-10-10T14-06-06Z-native-padding-corrected/",
+    "mma_rounding": "runs/2026-10-10T14-07-10Z-mma-rounding-executed/"
+  },
+  "sources": [
+    "https://docs.nvidia.com/dgx/dgx-spark/hardware.html",
+    "https://images.nvidia.com/aem-dam/Solutions/geforce/blackwell/nvidia-rtx-blackwell-gpu-architecture.pdf#page=10",
+    "https://docs.nvidia.com/cuda/archive/13.0.2/cublas/index.html",
+    "https://docs.nvidia.com/cuda/archive/13.0.2/parallel-thread-execution/index.html"
+  ]
+}

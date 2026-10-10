@@ -1,0 +1,119 @@
+[
+  {
+    "a": 14,
+    "b": 14,
+    "compute": 68,
+    "name": "bf16-bf16-s-1--1-c68-outfp32",
+    "output": 0,
+    "scale_a": -1,
+    "scale_b": -1
+  },
+  {
+    "a": 33,
+    "b": 33,
+    "compute": 68,
+    "name": "e2m1-e2m1-s1-1-c68-outfp32",
+    "output": 0,
+    "scale_a": 1,
+    "scale_b": 1
+  },
+  {
+    "a": 28,
+    "b": 28,
+    "compute": 68,
+    "name": "e4m3-e4m3-s0-0-c68-outfp32",
+    "output": 0,
+    "scale_a": 0,
+    "scale_b": 0
+  },
+  {
+    "a": 28,
+    "b": 28,
+    "compute": 68,
+    "name": "e4m3-e4m3-s2-2-c68-outfp32",
+    "output": 0,
+    "scale_a": 2,
+    "scale_b": 2
+  },
+  {
+    "a": 28,
+    "b": 29,
+    "compute": 68,
+    "name": "e4m3-e5m2-s0-0-c68-outfp32",
+    "output": 0,
+    "scale_a": 0,
+    "scale_b": 0
+  },
+  {
+    "a": 28,
+    "b": 29,
+    "compute": 68,
+    "name": "e4m3-e5m2-s2-2-c68-outfp32",
+    "output": 0,
+    "scale_a": 2,
+    "scale_b": 2
+  },
+  {
+    "a": 29,
+    "b": 28,
+    "compute": 68,
+    "name": "e5m2-e4m3-s0-0-c68-outfp32",
+    "output": 0,
+    "scale_a": 0,
+    "scale_b": 0
+  },
+  {
+    "a": 29,
+    "b": 28,
+    "compute": 68,
+    "name": "e5m2-e4m3-s2-2-c68-outfp32",
+    "output": 0,
+    "scale_a": 2,
+    "scale_b": 2
+  },
+  {
+    "a": 2,
+    "b": 2,
+    "compute": 64,
+    "name": "fp16-fp16-s-1--1-c64-outfp16",
+    "output": 2,
+    "scale_a": -1,
+    "scale_b": -1
+  },
+  {
+    "a": 2,
+    "b": 2,
+    "compute": 68,
+    "name": "fp16-fp16-s-1--1-c68-outfp32",
+    "output": 0,
+    "scale_a": -1,
+    "scale_b": -1
+  },
+  {
+    "a": 0,
+    "b": 0,
+    "compute": 69,
+    "name": "fp32-fp32-s-1--1-c69-outfp32",
+    "output": 0,
+    "scale_a": -1,
+    "scale_b": -1
+  },
+  {
+    "a": 0,
+    "b": 0,
+    "compute": 77,
+    "name": "fp32-fp32-s-1--1-c77-outfp32",
+    "output": 0,
+    "scale_a": -1,
+    "scale_b": -1
+  },
+  {
+    "a": 3,
+    "b": 3,
+    "compute": 72,
+    "name": "i8-i8-s-1--1-c72-outi32",
+    "output": 10,
+    "scale_a": -1,
+    "scale_b": -1
+  }
+]

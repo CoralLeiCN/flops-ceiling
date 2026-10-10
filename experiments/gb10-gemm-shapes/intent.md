@@ -3,10 +3,15 @@
 `GB10-GEMM-SHAPES-001` · Reviewed 2026-10-10 (Europe/London).
 
 Use one experiment, versioned in this repository and separate from the
-`flops-ceiling` package, to:
+`flops-ceiling` package, to answer:
 
-1. Understand the number of streaming multiprocessors (SMs) and CUDA cores in GB10.
-2. Understand how those hardware specifications relate to matrix shape and GEMM performance.
-3. Find the best-performing GEMM shapes.
+1. How many streaming multiprocessors (SMs) and CUDA cores does GB10 have?
+2. How do those hardware specifications relate to matrix shape and GEMM performance?
+3. What best-performing GEMM shape can we propose from the SM and CUDA-core
+   specifications, and do measurements support that proposal?
 
 Start with all GB10-supported Tensor Core modes, including integer and scaled variants.
+Resolve uncertainties through additional hypothesis-driven measurements within
+this experiment, using Nsight profiling where useful.
+Use compute throughput relative to data movement to guide shape selection;
+do not extend the large-shape sweeps for full FP32, TF32 or FP64.

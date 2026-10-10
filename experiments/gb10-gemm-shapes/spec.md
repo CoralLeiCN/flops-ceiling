@@ -14,10 +14,96 @@ user-stated goals. Keep technical elaboration here and execution steps in the pl
 | Question | Required evidence |
 | --- | --- |
 | What hardware does GB10 provide? | Sourced SM/CUDA-core counts and Tensor Core capabilities; queried device/cache/resource properties; calculations labeled as derived |
+| Which shape does the hardware model predict will perform best? | Per-mode shape proposal recorded before performance tuning/measurement, with derivation, assumptions and comparison against measured rankings |
 | How does output shape use the SMs? | Actual algorithm/tile/grid information, fixed-K M/N comparisons, residency/scheduling observations where available |
 | How does K affect performance? | Fixed-output K comparisons, split-K choices, latency and memory/pipeline evidence |
 | Does aspect ratio matter at equal useful work? | Equal M×N and K with different M/N ratios, matched arithmetic and timing conditions |
 | Which shapes perform best, and why? | Repeated per-mode rankings, confirmation and diagnostic evidence; remaining causal uncertainty stated explicitly |
+
+## Hardware-based shape proposal
+
+The current approach must use arithmetic intensity and compute-to-bandwidth
+balance to guide measurements. The user excluded further large-shape sweeps
+for full FP32, TF32 and FP64 on 2026-10-10. Existing large-case evidence remains
+valid within its recorded scope. The earlier wave/cache-only prediction below
+is retained as a historical hypothesis, not the current selection rule.
+
+For dense GEMM with beta=0, useful work is `F = 2MNK`. A first, optimistic
+traffic estimate is `Q_min = s_A MK + s_B KN + s_D MN + Q_scales`, where `s`
+is encoded bytes per element and scale storage includes padding. This assumes
+each input is fetched once and the output written once. It excludes redundant
+tile loads, workspace/reductions, write policies and cache effects. Arithmetic
+intensity is `I = F/Q` in FLOPs/byte (operations/byte for integer rows). Compare
+it with the hardware balance `I_ridge = P/B`, using FLOP/s and bytes/s in
+consistent units. The simple roofline is `min(P, B*I)`. TFLOPS divided by GB/s
+must be multiplied by 1000 to obtain FLOPs/byte.
+
+NVIDIA publishes [273 GB/s of memory bandwidth](https://docs.nvidia.com/dgx/dgx-spark/hardware.html).
+That is an advertised memory ceiling, not a measured sustainable bandwidth or
+an L2 bandwidth. Separate the optimistic compulsory-memory model from a tiled
+L2-traffic model and actual profiler bytes. Warm repeated operands can remain
+in the queried 24 MiB L2; therefore `B_DRAM * F/Q_min` is not an upper bound
+for the existing warm-cache workload. L2 traffic and hit rate are available
+on this host; unexposed DRAM counters remain unavailable. Use measured traffic
+at the named hierarchy level, and sum any reduction kernels before interpreting
+intensity. The allocated 64 MiB workspace cap is not automatically traffic.
+
+For full FP32, the conditional compute bound is `6144 * 2 * SM_clock_Hz`
+for one FMA per CUDA core per cycle. Tensor Core and FP64 rates require their
+own native instruction evidence and rate assumptions. Historical register
+throughput can calibrate a provisional roofline, with its date, workload,
+precision and clock limitations stated; it is not a published hardware peak.
+Do not infer every precision's rate from the conditional 192 Tensor Core count
+or from the advertised sparse FP4 rate.
+
+The revised selection proposal is to find the smallest aligned shapes near a
+compute/memory knee that also provide enough output tiles for 48 SMs. Compare
+nearby wave boundaries and cache footprints, then test the assumptions with
+saved-algorithm Nsight captures. A ridge crossing predicts a change in likely
+bottleneck, not a unique optimum. A larger K can improve intensity while also
+lengthening accumulation or causing extra traffic. Report latency separately
+from throughput; larger work does not imply lower TFLOPS.
+
+Proposing a best-performing shape from GB10's SM and CUDA-core specifications,
+then checking that proposal with measurements, is part of the user's intent.
+The following modeling method is a design proposal.
+
+For each arithmetic mode, nominate a best M×N×K within the declared search
+bounds before new performance tuning or measurement. Show how the 48 SMs and
+the relevant execution resources inform that choice. State assumed tile
+geometry, resident blocks per SM, split-K, alignment, K-depth and memory
+footprint. If those assumptions leave candidates tied, record a tied set and
+the unresolved factor rather than inventing a unique prediction.
+
+SM count informs work distribution; CUDA-core count informs the full FP32
+compute model. Tensor Core modes need their own instruction throughput and
+resource model, not a rate inferred from CUDA-core count. Counts alone do not
+determine the kernel's tile size or the best K. Use the
+[NVIDIA GEMM model](https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html)
+for tiling/wave reasoning, with GB10-specific assumptions made explicit.
+
+Keep the original prediction and any historical results used to form it visible.
+Compare it with the best measured shape and confirmation results, including
+the throughput gap and whether the assumed kernel configuration occurred.
+A revised explanation after measurement is not a successful prior prediction.
+
+The initial execution used the following **conditional model proposal**, frozen
+in [predictions.json](predictions.json) before performance tuning. Assume one
+resident block per SM, split-K=1, and output tiles of 128×256 for full FP32/TF32
+or 128×128 for the other eligible modes. Require exact tile multiples and a
+block count divisible by 48. Among candidates whose encoded A+B+D+scale storage
+fits within 18 MiB (75% of the queried 24 MiB L2, plus scalar descriptors),
+choose the greatest useful work `2MNK`; retain ties. The 75% margin and tile
+choices are modeling assumptions, not measured residency or cache guarantees.
+Workspace is excluded from that filter and must be assessed after selection.
+
+This proposes 1536³ for BF16 and FP16; 1024×1536×4096 and its M/N swap for
+FP8, MXFP8, NVFP4 and INT8; and 1536×1024×1024 and its M/N swap for TF32 and
+full FP32. The existing TF32/FP32 results influenced the small rectangular
+controls; these are not blind predictions. The model does not forecast an
+absolute rate. CUDA-core count constrains the full FP32 compute bound, while
+Tensor Core instruction rates remain separate. This tests whether wave alignment
+and warm-cache reuse suffice to predict the winner; failure is a valid outcome.
 
 ## Coverage
 
@@ -91,8 +177,9 @@ automatically broaden package defaults because the experiment needs a mode.
 ## Completion and outputs
 
 Produce one synthesis answering the intent's questions: hardware inventory,
-mode coverage, best tested square/rectangular shapes with variability, and an
-explanation supported by kernel/profiler evidence. Explicitly list unresolved
+mode coverage, hardware-based shape predictions versus best tested
+square/rectangular shapes with variability, and an explanation supported by
+kernel/profiler evidence. Explicitly list unresolved
 support or causal questions rather than claiming they were answered.
 
 Complete the planned phases under the same experiment ID. Preserve repeated
