@@ -17,6 +17,89 @@ instructions** in September and **344 TFLOPS for an 8192³ cuBLASLt GEMM** in
 the October shape comparison. These are different workloads and do not
 establish sustained hardware ceilings or inference throughput.
 
+## Tensor Core performance summary
+
+`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-10 (Europe/London).
+
+**NVFP4 was fastest in the completed common-shape comparison, reaching
+202.93 ± 2.80 TFLOPS at 1024×1536×1024.** That shape led eight of the twelve
+arithmetic modes in every round. Scalar FP8 and INT8 retain tied leading
+groups. These are local shape rankings; a universal best GEMM shape or a
+sustained hardware ceiling has not been established.
+
+**Matched Tensor Core comparison.** All rows below use cuBLASLt with
+M=K=1024 and compare N=1280, 1536 and 1792. To compare modes at the same work,
+the throughput column always reports **N=1536**. Values are mean ± sample
+standard deviation over 15 trials (three rounds of five), counting `2MNK`.
+Floating rows use FP32 accumulation/output unless stated otherwise; integer
+rates are TOPS. Reduced precision and different scaling do not imply equal
+numerical accuracy.
+
+| Arithmetic mode | Throughput at 1024×1536×1024 | Leading N among the three tested |
+| --- | ---: | --- |
+| TF32 | 49.16 ± 0.81 TFLOPS | 1536 |
+| BF16 | 89.18 ± 0.66 TFLOPS | 1536 |
+| FP16, FP32 accumulation/output | 88.18 ± 1.49 TFLOPS | 1536 |
+| FP16, native FP16 accumulation/output | 91.52 ± 0.91 TFLOPS | 1536 |
+| FP8 E4M3×E4M3, scalar scales | 105.69 ± 7.10 TFLOPS | 1280 / 1536 |
+| FP8 E4M3×E5M2, scalar scales | 107.99 ± 7.46 TFLOPS | 1280 / 1536 |
+| FP8 E5M2×E4M3, scalar scales | 106.16 ± 7.17 TFLOPS | 1280 / 1536 |
+| MXFP8 E4M3×E4M3 | 134.98 ± 1.26 TFLOPS | 1536 |
+| MXFP8 E4M3×E5M2 | 134.38 ± 1.69 TFLOPS | 1536 |
+| MXFP8 E5M2×E4M3 | 134.92 ± 1.83 TFLOPS | 1536 |
+| NVFP4 E2M1×E2M1 | 202.93 ± 2.80 TFLOPS | 1536 |
+| Signed INT8, INT32 accumulation/output | 110.14 ± 1.17 TOPS | 1536 / 1792 |
+
+The tied pairs differ by less than the experiment's 2% practical threshold;
+scalar FP8 also changes order between rounds. This is not a confidence interval.
+All **108 cases / 540 trials** passed validation. All **102 selected
+configuration variants** passed separate Nsight replays with positive Tensor
+Core instruction counters. Full FP32 CUDA-core GEMM is excluded. Timing covers
+warm, repeated GEMMs including library workspace operations, with 100 warmups,
+an untimed graph replay and 1000 GEMMs per trial; encoding, transfers, tuning,
+validation and profiling are excluded. Clocks were automatic. The
+[complete three-shape table and evidence](#tensor-core-only-comparison-2026-10-10)
+preserve the exact settings, variability and telemetry.
+
+**What the hardware model explains.** The queried 48 SMs help explain the
+middle shape's advantage, but the selected kernel determines the work per SM.
+At N=1536, captures show 48 blocks for TF32/BF16/FP16 with FP32 accumulation,
+96 for MXFP8/NVFP4, 88 for scalar FP8 and 192 for INT8. In the separate
+[fixed-algorithm TF32 control](#arithmetic-intensity-revision-2026-10-10),
+40/48/56 blocks achieved 42.65/48.25/29.26 TFLOPS, supporting a partial-wave
+penalty. Tuned comparisons in other modes also change algorithms, so that
+explanation cannot be transferred unchanged to every row.
+
+The accompanying theory uses `P = 48 × R × clock`, `F = 2MNK` and intensity
+`F/bytes`, where R depends on the exact Tensor Core arithmetic mode. GB10
+per-mode R ceilings remain unresolved. For BF16 at the middle shape, nominal
+intensity is 279.3 FLOPs/byte, versus about 72.8 per measured L2 byte. Warm
+operand reuse means a single-fetch DRAM roofline is not a performance bound
+for this setup. The [worked calculation](#theoretical-calculations-alongside-gemm-2026-10-10)
+keeps rate assumptions, cache levels and measurements distinct.
+
+**Earlier large-matrix context, kept separate.** The completed Oct 6 square
+comparison tested 4096³, 6144³ and 8192³ and found:
+
+| Tensor Core mode | Best square in that cohort | TFLOPS, mean ± sample SD |
+| --- | --- | ---: |
+| BF16 | 6144³ | 98.24 ± 1.08 |
+| FP8 E4M3 | 8192³ | 190.12 ± 0.95 |
+| NVFP4 | 8192³ | 344.09 ± 0.51 |
+
+Those runs used FP32 accumulation with **BF16 output**, different input and
+timing settings, and 15 trials per shape. Their larger rates do not establish
+a gain over the current FP32-output setup; see the
+[original comparison](#cublaslt-shape-comparison-2026-10-06). Register-only and
+sparse dense-equivalent rates are also separate from dense GEMM performance.
+
+**Remaining gaps.** The broader 712-case sweep stopped before completion and
+confirmation. FP64 native matrix execution is verified, but its separate
+performance comparison remains unexecuted. FP6, additional FP4/MX and integer
+pairs, and sparse GEMM still lack complete GEMM coverage. The current evidence
+supports the local rankings above and a kernel-dependent scheduling explanation;
+it does not close the all-mode study or identify one best shape from core counts.
+
 ## Evidence sufficiency for GB10-GEMM-SHAPES-001
 
 Reviewed 2026-10-10 (Europe/London) against the experiment's
@@ -32,7 +115,7 @@ pooled comparison or evidence that the new protocol has run.
 | --- | --- | --- |
 | How many SMs and CUDA cores does GB10 have? | Device records report 48 SMs; [NVIDIA publishes 6,144 CUDA cores](https://docs.nvidia.com/dgx/dgx-spark/hardware.html), giving a derived 128 cores/SM | The broader Tensor Core mode inventory is incomplete |
 | How do those specifications relate to shape and performance? | Oct 10 fixed-algorithm FP32/TF32 controls and Nsight verify 40/48/56 blocks, one resident block per SM, a partial-wave deficit and about 39 FLOPs per L2 byte | Other modes' causal shape explanations and DRAM traffic remain incomplete; nominal arithmetic intensity alone does not predict the winner |
-| Can we propose a best shape from SM/core specifications and verify it? | The small 1024×1536×1024 proposal led both FP32 and TF32 in every new control round; historical per-mode rankings and a 712-case stopped sweep add bounded evidence | No complete per-mode prediction/confirmation exists; the stopped sweep is not a confirmed all-mode ranking, and native register probes do not close missing GEMM implementations |
+| Can we propose a best shape from SM/core specifications and verify it? | The 1024×1536×1024 proposal led eight of twelve modes in every round of the completed Tensor Core-only comparison; separate FP32/TF32 fixed-algorithm controls support a wave effect | Scalar FP8 and INT8 retain local leading groups; no complete broader per-mode prediction/confirmation exists, and native register probes do not close missing GEMM implementations |
 
 The dedicated [experiment plan](../experiments/gb10-gemm-shapes/plan.md) has now
 started. The [first attempt](#gb10-gemm-shapes-001-execution-2026-10-10) completed
