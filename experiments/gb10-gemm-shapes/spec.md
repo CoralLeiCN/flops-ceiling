@@ -268,11 +268,12 @@ The experiment keeps its frozen policies in `harness/src/engine.rs`, with
 research probe generation and diagnostic hypotheses local. Package defaults
 are not the experiment's protocol.
 
-The shared engine is implemented, but the remaining harness is still mixed:
-process/telemetry orchestration, profiler tool invocation, record aggregation,
-evidence matching and some math remain alongside study rules. See the
-[source audit](../../docs/reusable-gemm-design.md#remaining-mixed-infrastructure).
-Their current location does not make those mechanisms experiment-specific.
+The harness also consumes package process/telemetry ownership, profiler command
+construction and exports, cohort aggregation/auditing, replay evidence matching,
+statistics and encoded footprints. It supplies timing requirements from its
+execution policy and owns host/container configuration, evidence thresholds,
+phase queues and report interpretation. See the
+[shared workflow APIs](../../docs/reusable-gemm-design.md#shared-workflow).
 
 Version experiment-specific code and requirements here, and document reusable
 implemented behavior in the package specification. This boundary does not

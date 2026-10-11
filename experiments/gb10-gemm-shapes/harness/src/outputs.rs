@@ -80,25 +80,8 @@ fn shapes(m: &Mode) -> Vec<Shape> {
     s
 }
 
-fn bytes(m: &Mode, s: Shape) -> u64 {
-    let data = |t, n| match t {
-        0 | 10 => n * 4,
-        2 | 14 => n * 2,
-        33 => n / 2,
-        _ => n,
-    };
-    let scale = |t, rows: usize| {
-        if t > 0 {
-            rows.div_ceil(128) * (s.k / if t == 1 { 16 } else { 32 }).div_ceil(4) * 512
-        } else {
-            4
-        }
-    };
-    (data(m.a, s.m * s.k)
-        + data(m.b, s.n * s.k)
-        + data(m.output, s.m * s.n)
-        + scale(m.scale_a, s.m)
-        + scale(m.scale_b, s.n)) as u64
+fn bytes(m: &Mode, s: Shape) -> Result<u64> {
+    Ok(m.gemm()?.footprint(s)?.total as u64)
 }
 
 fn family(m: &Mode) -> String {
@@ -264,7 +247,7 @@ pub fn plan(native: &Path, out: &Path) -> Result<()> {
     for m in &modes {
         let mut proposed = vec![];
         for s in shapes(m) {
-            let q = bytes(m, s);
+            let q = bytes(m, s)?;
             let (tm, tn) = if m.compute == 77 {
                 (128, 256)
             } else {
@@ -417,11 +400,10 @@ pub fn confirmation(root: &Path, out: &Path) -> Result<()> {
 }
 
 fn mean(g: &analysis::Group) -> f64 {
-    g.rates.iter().sum::<f64>() / g.rates.len() as f64
+    flops_ceiling::Statistics::of(&g.rates).mean
 }
 fn stats(g: &analysis::Group) -> Value {
-    let m = mean(g);
-    json!({"mean":m,"sample_sd":(g.rates.iter().map(|v|(v-m).powi(2)).sum::<f64>()/(g.rates.len()-1) as f64).sqrt(),"n":g.rates.len()})
+    flops_ceiling::analysis::summary(&g.rates)
 }
 
 pub fn profiles(root: &Path, out: &Path) -> Result<()> {
@@ -472,7 +454,7 @@ pub fn audit(root: &Path, out: &Path) -> Result<()> {
             winners.push(json!({"round":round,"shape":winner.shape,"mean":rate(winner)}));
         }
         let rankings=gs.iter().map(|g|Ok(json!({"shape":g.shape,"stats":stats(g),"leading":leading.contains(&g.shape.name()),"rounds":g.rounds,
-            "theory":theory::evaluate(&model,&m,g.shape,bytes(&m,g.shape),Some(mean(g)))?}))).collect::<Result<Vec<_>>>()?;
+            "theory":theory::evaluate(&model,&m,g.shape,bytes(&m,g.shape)?,Some(mean(g)))?}))).collect::<Result<Vec<_>>>()?;
         let pred = predictions["rows"]
             .as_array()
             .unwrap()

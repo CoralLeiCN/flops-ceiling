@@ -2,8 +2,10 @@
 //! Configuration selects arithmetic; native Tensor Core execution still requires profiling.
 pub(crate) mod core;
 pub mod diagnostic;
+mod footprint;
 pub mod inputs;
 use crate::{Backend, Precision, Selection, Shape, Timing};
+pub use footprint::Footprint;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 

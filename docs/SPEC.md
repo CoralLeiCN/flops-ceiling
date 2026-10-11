@@ -43,6 +43,11 @@ previous GEMM Rust API and result schema is not provided.
   instruction probes with owned GPU resources. Statistics, Nsight CSV decoding,
   unit conversion, conditional roofline and tile/wave calculations are reusable;
   callers supply hardware assumptions and interpret the evidence.
+- Shared workflow APIs own tool logs/exit records, background process lifetime,
+  explicit Nsight capture/export, saved-selection evidence coverage and cohort
+  auditing against caller-supplied timing/round requirements. Encoded footprint
+  calculations share storage rules with the engine. Study queues, thresholds,
+  tool/container paths and hardware hypotheses remain outside the package.
 - The separate register API measures repeated BF16, FP8 E4M3 and FP4 tensor
   instructions, plus full FP32 scalar FMA on CUDA cores. Tensor modes support
   dense and structured 2:4 sparsity; FP32 supports dense only. NVFP4 UE4M3

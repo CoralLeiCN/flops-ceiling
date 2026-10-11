@@ -43,14 +43,6 @@ impl Mode {
         )
     }
 
-    fn scalar_type(&self) -> i32 {
-        match self.compute {
-            64 => 2,
-            72 => 10,
-            70 => 1,
-            _ => 0,
-        }
-    }
     fn tensor(&self) -> bool {
         self.compute != 69
     }

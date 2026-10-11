@@ -1,5 +1,9 @@
 use super::*;
-use std::process::{Command, Stdio};
+use flops_ceiling::{
+    profiling,
+    workflow::{self, CommandSpec, Logs, Monitor},
+};
+pub(crate) const NCU: &str = "/opt/nvidia/nsight-compute/2025.3.1/ncu";
 
 pub use flops_ceiling::analysis::csv;
 
@@ -10,25 +14,7 @@ pub fn predictions(eligible: &Path, out: &Path) -> Result<()> {
         let (tm, tn) = if mode.a == 0 { (128, 256) } else { (128, 128) };
         let mut candidates = vec![];
         for s in shapes() {
-            let bytes = |t: i32, n: usize| match t {
-                0 | 10 => n * 4,
-                2 | 14 => n * 2,
-                33 => n / 2,
-                _ => n,
-            };
-            let scale_bytes = |v: i32, rows: usize| {
-                if v > 0 {
-                    let block = if v == 1 { 16 } else { 32 };
-                    rows.div_ceil(128) * (s.k / block).div_ceil(4) * 512
-                } else {
-                    4
-                }
-            };
-            let footprint = bytes(mode.a, s.m * s.k)
-                + bytes(mode.b, s.n * s.k)
-                + bytes(mode.output, s.m * s.n)
-                + scale_bytes(mode.scale_a, s.m)
-                + scale_bytes(mode.scale_b, s.n);
+            let footprint = mode.gemm()?.footprint(s)?.total;
             let blocks = s.m.div_ceil(tm) * s.n.div_ceil(tn);
             if footprint <= 18 * 1024 * 1024 + 8
                 && s.m % tm == 0
@@ -64,35 +50,22 @@ pub fn summarize_native(validation: &Path, native: &Path, out: &Path) -> Result<
     let mut summary = vec![];
     for m in modes {
         let dir = native.join(&m.name);
-        let result = Command::new("/opt/nvidia/nsight-compute/2025.3.1/ncu")
-            .args(["--import"])
-            .arg(dir.join("native.ncu-rep"))
-            .args(["--page", "details", "--csv"])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !result.status.success() {
-            return Err("ncu import failed".into());
+        let kernels = profiling::details(
+            Path::new(NCU),
+            &dir.join("native.ncu-rep"),
+            &out.join(format!("{}.csv", m.name)),
+        )?;
+        if kernels.len() != 1 {
+            return Err("expected one native probe launch".into());
         }
-        fs::write(out.join(format!("{}.csv", m.name)), &result.stdout)
-            .map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&result.stdout);
-        let mut metrics = serde_json::Map::new();
-        let mut kernel = String::new();
-        for line in text.lines().skip(1) {
-            let f = csv(line);
-            if f.len() == 15 {
-                kernel = f[4].clone();
-                metrics.insert(
-                    f[12].clone(),
-                    json!(
-                        f[14]
-                            .replace(',', "")
-                            .parse::<f64>()
-                            .map_err(|e| e.to_string())?
-                    ),
-                );
-            }
-        }
+        let launch = kernels.values().next().unwrap();
+        let kernel = &launch["kernel"];
+        let metrics = launch["metrics"]
+            .as_object()
+            .ok_or("missing metrics")?
+            .iter()
+            .map(|(name, value)| (name.clone(), value["number"].clone()))
+            .collect::<serde_json::Map<_, _>>();
         let count = metrics
             .get("sm__inst_executed_pipe_tensor.sum")
             .and_then(Value::as_f64)
@@ -115,13 +88,7 @@ pub fn summarize_native(validation: &Path, native: &Path, out: &Path) -> Result<
     write(&out.join("eligible-modes.json"), &json!(eligible))?;
     Ok(())
 }
-pub fn write(p: &Path, v: &Value) -> Result<()> {
-    fs::write(p, serde_json::to_vec_pretty(v).unwrap()).map_err(|e| e.to_string())
-}
-pub fn read(p: &Path) -> Result<Value> {
-    serde_json::from_str(&fs::read_to_string(p).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
-}
+pub use flops_ceiling::workflow::{read_json as read, write};
 pub fn case(job: &Path, out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let j = read(job)?;
@@ -132,19 +99,7 @@ pub fn case(job: &Path, out: &Path) -> Result<()> {
     write(&out.join("job.json"), &j)?;
     write(&out.join("device.json"), &dev)?;
     let replay = if let Some(p) = j["replay"].as_str() {
-        let v = read(Path::new(p))?;
-        if v["mode"] != j["mode"] || (v["shape"] != j["shape"] && j["allow_shape_transfer"] != true)
-        {
-            return Err("replay shape/mode mismatch".into());
-        }
-        let old = read(&Path::new(p).parent().unwrap().join("device.json"))?;
-        if old["cublasLt"] != dev["cublasLt"]
-            || old["driver_api"] != dev["driver_api"]
-            || old["properties"] != dev["properties"]
-        {
-            return Err("saved algorithm device/library mismatch".into());
-        }
-        Some(v)
+        Some(read(Path::new(p))?)
     } else {
         None
     };
@@ -174,32 +129,28 @@ pub(crate) fn child(job: &Value, out: &Path) -> Result<bool> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let path = out.join("requested-job.json");
     write(&path, job)?;
-    let log = fs::File::create(out.join("process.log")).map_err(|e| e.to_string())?;
-    let start = now();
     let executable = if let Some(p) = job["benchmark_binary"].as_str() {
         std::path::PathBuf::from(p)
     } else {
         std::env::current_exe().map_err(|e| e.to_string())?
     };
-    let command = json!([
-        executable.to_string_lossy(),
-        "case",
-        path.to_string_lossy(),
-        out.to_string_lossy()
-    ]);
-    let s = Command::new(executable)
-        .arg("case")
-        .arg(&path)
-        .arg(out)
-        .stdout(Stdio::from(log.try_clone().map_err(|e| e.to_string())?))
-        .stderr(Stdio::from(log))
-        .status()
-        .map_err(|e| e.to_string())?;
-    write(
-        &out.join("exit.json"),
-        &json!({"command":command,"started_ms":start,"finished_ms":now(),"exit_code":s.code(),"success":s.success()}),
-    )?;
-    Ok(s.success())
+    let command = CommandSpec::new(
+        executable,
+        vec![
+            "case".into(),
+            path.to_string_lossy().into_owned(),
+            out.to_string_lossy().into_owned(),
+        ],
+    );
+    Ok(workflow::run(
+        &command,
+        &Logs {
+            stdout: out.join("process.log"),
+            stderr: out.join("process.log"),
+            record: out.join("exit.json"),
+        },
+    )?
+    .success)
 }
 
 pub fn shapes() -> Vec<Shape> {
@@ -251,17 +202,17 @@ pub fn shapes() -> Vec<Shape> {
     ]);
     v
 }
-pub(crate) struct TelemetryProcess(std::process::Child);
-impl Drop for TelemetryProcess {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-pub(crate) fn telemetry(out: &Path) -> Result<TelemetryProcess> {
-    let file = fs::File::create(out.join("telemetry.csv")).map_err(|e| e.to_string())?;
-    let p=Command::new("nvidia-smi").env("TZ","UTC").args(["--query-gpu=timestamp,name,uuid,temperature.gpu,utilization.gpu,power.draw,clocks.sm,clocks.mem,power.limit","--format=csv","--loop=1"]).stdout(Stdio::from(file)).stderr(Stdio::from(fs::File::create(out.join("telemetry.stderr")).map_err(|e|e.to_string())?)).spawn().map_err(|e|e.to_string())?;
-    Ok(TelemetryProcess(p))
+pub(crate) fn telemetry(out: &Path) -> Result<Monitor> {
+    let mut command = CommandSpec::new("nvidia-smi", ["--query-gpu=timestamp,name,uuid,temperature.gpu,utilization.gpu,power.draw,clocks.sm,clocks.mem,power.limit","--format=csv","--loop=1"].map(str::to_owned).to_vec());
+    command.env.insert("TZ".into(), "UTC".into());
+    Monitor::start(
+        &command,
+        &Logs {
+            stdout: out.join("telemetry.csv"),
+            stderr: out.join("telemetry.stderr"),
+            record: out.join("telemetry-exit.json"),
+        },
+    )
 }
 pub fn sweep(eligible: &Path, out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
@@ -388,12 +339,59 @@ pub fn validate(inventory: &Path, out: &Path) -> Result<()> {
     Ok(())
 }
 
+fn capture(
+    out: &Path,
+    metrics: &str,
+    sections: &[&str],
+    launch_count: Option<usize>,
+) -> Result<profiling::Capture> {
+    let binary = std::env::current_exe().map_err(|e| e.to_string())?;
+    let archive = "/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes";
+    let args = vec![
+        "run".into(),
+        "--rm".into(),
+        "--network".into(),
+        "none".into(),
+        "--gpus".into(),
+        "all".into(),
+        "--cap-add=SYS_ADMIN".into(),
+        "--mount".into(),
+        format!("type=bind,src={archive},dst={archive},readonly"),
+        "--mount".into(),
+        format!("type=bind,src={},dst={}", out.display(), out.display()),
+        "--mount".into(),
+        format!(
+            "type=bind,src={},dst=/work/gb10-harness,readonly",
+            binary.display()
+        ),
+        "--mount".into(),
+        "type=bind,src=/opt/nvidia/nsight-compute,dst=/opt/nvidia/nsight-compute,readonly".into(),
+        "--mount".into(),
+        "type=bind,src=/usr/local/cuda-13.0,dst=/opt/flops-cuda,readonly".into(),
+        "-e".into(),
+        "LD_LIBRARY_PATH=/opt/flops-cuda/lib64:/usr/local/nvidia/lib:/usr/local/nvidia/lib64"
+            .into(),
+        "--entrypoint".into(),
+        "/opt/nvidia/nsight-compute/2025.3.1/ncu".into(),
+        "sha256:110ad45e7872397f337ea5714e6c97c400852938a9b8f258bcc27cab07182b0c".into(),
+    ];
+    Ok(profiling::Capture {
+        launcher: CommandSpec::new("docker", args),
+        profile_from_start: false,
+        replay_mode: "kernel".into(),
+        cache_control: "none".into(),
+        clock_control: "none".into(),
+        pipeline_boost_state: "dynamic".into(),
+        metrics: metrics.split(',').map(str::to_owned).collect(),
+        sections: sections.iter().map(|s| s.to_string()).collect(),
+        launch_count,
+    })
+}
+
 pub fn native(validation: &Path, out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let modes: Vec<Mode> = serde_json::from_value(read(&validation.join("validated-modes.json"))?)
         .map_err(|e| e.to_string())?;
-    let binary = std::env::current_exe().map_err(|e| e.to_string())?;
-    let archive = "/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes";
     let mut summaries = vec![];
     for m in modes {
         let dir = out.join(&m.name);
@@ -411,55 +409,29 @@ pub fn native(validation: &Path, out: &Path) -> Result<()> {
             &job,
             &json!({"mode":m,"shape":s,"correctness":true,"edge":false,"profile":true,"replay":prior}),
         )?;
-        let mut args = vec![
-            "run".into(),
-            "--rm".into(),
-            "--network".into(),
-            "none".into(),
-            "--gpus".into(),
-            "all".into(),
-            "--cap-add=SYS_ADMIN".into(),
-            "--mount".into(),
-            format!("type=bind,src={archive},dst={archive},readonly"),
-            "--mount".into(),
-            format!("type=bind,src={},dst={}", out.display(), out.display()),
-            "--mount".into(),
-            format!(
-                "type=bind,src={},dst=/work/gb10-harness,readonly",
-                binary.display()
-            ),
-            "--mount".into(),
-            "type=bind,src=/opt/nvidia/nsight-compute,dst=/opt/nvidia/nsight-compute,readonly"
-                .into(),
-            "--mount".into(),
-            "type=bind,src=/usr/local/cuda-13.0,dst=/opt/flops-cuda,readonly".into(),
-            "-e".into(),
-            "LD_LIBRARY_PATH=/opt/flops-cuda/lib64:/usr/local/nvidia/lib:/usr/local/nvidia/lib64"
-                .into(),
-            "--entrypoint".into(),
-            "/opt/nvidia/nsight-compute/2025.3.1/ncu".into(),
-            "sha256:110ad45e7872397f337ea5714e6c97c400852938a9b8f258bcc27cab07182b0c".into(),
-        ];
-        args.extend(["--profile-from-start","off","--replay-mode","kernel","--launch-count","1","--cache-control","none","--clock-control","none","--pipeline-boost-state","dynamic","--metrics","sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_elapsed,sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_elapsed,sm__inst_executed_pipe_tensor.sum","--csv","--export"].map(str::to_owned));
-        args.extend([
-            dir.join("native").to_string_lossy().into_owned(),
-            "/work/gb10-harness".into(),
-            "case".into(),
-            job.to_string_lossy().into_owned(),
-            dir.join("target").to_string_lossy().into_owned(),
-        ]);
-        let start = now();
-        let result = Command::new("docker")
-            .args(&args)
-            .output()
-            .map_err(|e| e.to_string())?;
-        fs::write(dir.join("ncu.stdout"), &result.stdout).map_err(|e| e.to_string())?;
-        fs::write(dir.join("ncu.stderr"), &result.stderr).map_err(|e| e.to_string())?;
-        let record = json!({"mode":m,"command":args,"started_ms":start,"finished_ms":now(),"exit_code":result.status.code(),"success":result.status.success()});
-        write(&dir.join("command.json"), &record)?;
+        let target = CommandSpec::new(
+            "/work/gb10-harness",
+            vec![
+                "case".into(),
+                job.to_string_lossy().into_owned(),
+                dir.join("target").to_string_lossy().into_owned(),
+            ],
+        );
+        let command = capture(out, "sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_elapsed,sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_elapsed,sm__inst_executed_pipe_tensor.sum", &[], Some(1))?
+            .command(&dir.join("native"), &target)?;
+        let result = workflow::run(
+            &command,
+            &Logs {
+                stdout: dir.join("ncu.stdout"),
+                stderr: dir.join("ncu.stderr"),
+                record: dir.join("command.json"),
+            },
+        )?;
+        let mut record = serde_json::to_value(&result).map_err(|e| e.to_string())?;
+        record["mode"] = json!(m);
         summaries.push(record);
-        println!("native probe {}: {}", m.name, result.status);
-        if !result.status.success() {
+        println!("native probe {}: success={}", m.name, result.success);
+        if !result.success {
             write(&out.join("summary.json"), &json!(summaries))?;
             return Err(format!("profiler failed for {}; stopped", m.name));
         }
@@ -477,71 +449,11 @@ pub fn profile_jobs(jobs: &Path, out: &Path) -> Result<()> {
     let jobs = read(jobs)?;
     write(&out.join("ordered-jobs.json"), &jobs)?;
     let _telemetry = telemetry(out)?;
-    let binary = std::env::current_exe().map_err(|e| e.to_string())?;
-    let archive = "/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes";
     for (i, j) in jobs.as_array().ok_or("jobs array")?.iter().enumerate() {
         let dir = out.join(format!("profile-{i:03}"));
         fs::create_dir(&dir).map_err(|e| e.to_string())?;
         write(&dir.join("job.json"), j)?;
-        let mut args = vec![
-            "run".into(),
-            "--rm".into(),
-            "--network".into(),
-            "none".into(),
-            "--gpus".into(),
-            "all".into(),
-            "--cap-add=SYS_ADMIN".into(),
-            "--mount".into(),
-            format!("type=bind,src={archive},dst={archive},readonly"),
-            "--mount".into(),
-            format!("type=bind,src={},dst={}", out.display(), out.display()),
-            "--mount".into(),
-            format!(
-                "type=bind,src={},dst=/work/gb10-harness,readonly",
-                binary.display()
-            ),
-            "--mount".into(),
-            "type=bind,src=/opt/nvidia/nsight-compute,dst=/opt/nvidia/nsight-compute,readonly"
-                .into(),
-            "--mount".into(),
-            "type=bind,src=/usr/local/cuda-13.0,dst=/opt/flops-cuda,readonly".into(),
-            "-e".into(),
-            "LD_LIBRARY_PATH=/opt/flops-cuda/lib64:/usr/local/nvidia/lib:/usr/local/nvidia/lib64"
-                .into(),
-            "--entrypoint".into(),
-            "/opt/nvidia/nsight-compute/2025.3.1/ncu".into(),
-            "sha256:110ad45e7872397f337ea5714e6c97c400852938a9b8f258bcc27cab07182b0c".into(),
-        ];
-        args.extend(
-            [
-                "--profile-from-start",
-                "off",
-                "--replay-mode",
-                "kernel",
-                "--cache-control",
-                "none",
-                "--clock-control",
-                "none",
-                "--pipeline-boost-state",
-                "dynamic",
-                "--metrics",
-            ]
-            .map(str::to_owned),
-        );
-        args.push(j["metrics"].as_str().unwrap_or("sm__inst_executed_pipe_tensor.sum,sm__inst_executed_pipe_fp64_op_dmma.sum,sm__inst_executed_pipe_fma.sum,sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_elapsed,sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_elapsed,gpu__time_duration.sum").into());
-        args.extend(
-            [
-                "--section",
-                "LaunchStats",
-                "--section",
-                "Occupancy",
-                "--csv",
-                "--export",
-            ]
-            .map(str::to_owned),
-        );
-        args.push(dir.join("capture").to_string_lossy().into_owned());
-        args.push("/work/gb10-harness".into());
+        let mut args = vec![];
         if let Some(source) = j["diagnostic_source"].as_str() {
             args.extend(["diagnostic-profile".into(), source.into()]);
         } else {
@@ -551,22 +463,20 @@ pub fn profile_jobs(jobs: &Path, out: &Path) -> Result<()> {
             ]);
         }
         args.push(dir.join("target").to_string_lossy().into_owned());
-        write(
-            &dir.join("command.json"),
-            &json!({"program":"docker","args":args,"started_ms":now()}),
+        let target = CommandSpec::new("/work/gb10-harness", args);
+        let command = capture(out, j["metrics"].as_str().unwrap_or("sm__inst_executed_pipe_tensor.sum,sm__inst_executed_pipe_fp64_op_dmma.sum,sm__inst_executed_pipe_fma.sum,sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_elapsed,sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_elapsed,gpu__time_duration.sum"), &["LaunchStats", "Occupancy"], None)?
+            .command(&dir.join("capture"), &target)?;
+        write(&dir.join("command.json"), &command)?;
+        let output = workflow::run(
+            &command,
+            &Logs {
+                stdout: dir.join("ncu.stdout"),
+                stderr: dir.join("ncu.stderr"),
+                record: dir.join("exit.json"),
+            },
         )?;
-        let output = Command::new("docker")
-            .args(&args)
-            .output()
-            .map_err(|e| e.to_string())?;
-        fs::write(dir.join("ncu.stdout"), &output.stdout).map_err(|e| e.to_string())?;
-        fs::write(dir.join("ncu.stderr"), &output.stderr).map_err(|e| e.to_string())?;
-        write(
-            &dir.join("exit.json"),
-            &json!({"exit_code":output.status.code(),"success":output.status.success(),"finished_ms":now()}),
-        )?;
-        println!("profile {i}: {}", output.status);
-        if !output.status.success() {
+        println!("profile {i}: success={}", output.success);
+        if !output.success {
             return Err(format!("profile failed at {}", dir.display()));
         }
     }

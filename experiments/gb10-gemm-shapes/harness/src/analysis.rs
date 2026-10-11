@@ -1,18 +1,11 @@
 use super::*;
 use std::collections::BTreeMap;
 
-#[derive(Clone)]
-pub struct Group {
-    pub mode: Mode,
-    pub shape: Shape,
-    pub rates: Vec<f64>,
-    pub rounds: Vec<Value>,
-    pub files: Vec<std::path::PathBuf>,
-}
+pub type Group = flops_ceiling::analysis::cohort::Group<Mode>;
 use flops_ceiling::analysis::summary as stats;
 
 fn mean(g: &Group) -> f64 {
-    g.rates.iter().sum::<f64>() / g.rates.len() as f64
+    flops_ceiling::Statistics::of(&g.rates).mean
 }
 pub fn partial(root: &Path, out: &Path) -> Result<()> {
     let jobs = run::read(&root.join("discovery/ordered-jobs.json"))?;
@@ -55,19 +48,7 @@ pub fn partial(root: &Path, out: &Path) -> Result<()> {
             return Err("invalid ranking result".into());
         }
         let s: Shape = serde_json::from_value(r["shape"].clone()).map_err(|e| e.to_string())?;
-        let work = 2.0 * s.m as f64 * s.n as f64 * s.k as f64;
-        let rates = r["rates"].as_array().ok_or("missing rates")?;
-        let ms = r["gpu_ms"].as_array().ok_or("missing times")?;
-        if rates.len() != 5 || ms.len() != 5 {
-            return Err("trial count mismatch".into());
-        }
-        for (rate, t) in rates.iter().zip(ms) {
-            let t = t.as_f64().ok_or("invalid time")?;
-            let rate = rate.as_f64().ok_or("invalid rate")?;
-            if t <= 0. || !rate.is_finite() || (rate - work / t / 1e9).abs() > 1e-7 {
-                return Err("FLOP/timing audit failed".into());
-            }
-        }
+        let rates = flops_ceiling::analysis::cohort::audit_rates(&r, 5, 1e-7)?;
         let expected = if s.m <= 3072 && s.n <= 3072 && s.k <= 3072 {
             1000
         } else {
@@ -92,156 +73,51 @@ pub fn partial(root: &Path, out: &Path) -> Result<()> {
         completed += 1;
         trials += rates.len();
     }
-    let mut telemetry = serde_json::Map::new();
     let text =
         fs::read_to_string(root.join("discovery/telemetry.csv")).map_err(|e| e.to_string())?;
-    let rows = text
-        .lines()
-        .skip(1)
-        .map(run::csv)
-        .filter(|v| v.len() == 9)
-        .collect::<Vec<_>>();
-    for (idx, key) in [
-        (3, "temperature_c"),
-        (4, "utilization_percent"),
-        (5, "power_w"),
-        (6, "sm_clock_mhz"),
-        (7, "memory_clock_mhz"),
-        (8, "power_limit_w"),
-    ] {
-        let values = rows
-            .iter()
-            .filter_map(|row| {
-                row[idx]
-                    .trim()
-                    .split_whitespace()
-                    .next()?
-                    .parse::<f64>()
-                    .ok()
-            })
-            .collect::<Vec<_>>();
-        telemetry.insert(key.into(),json!({"available_samples":values.len(),"unavailable_samples":rows.len()-values.len(),"min":values.iter().copied().reduce(f64::min),"max":values.iter().copied().reduce(f64::max)}));
-    }
+    let telemetry = flops_ceiling::analysis::csv_columns(
+        &text,
+        9,
+        &[
+            (3, "temperature_c"),
+            (4, "utilization_percent"),
+            (5, "power_w"),
+            (6, "sm_clock_mhz"),
+            (7, "memory_clock_mhz"),
+            (8, "power_limit_w"),
+        ],
+    )?;
+
     if failure.is_none() || root.join("discovery/completed.json").exists() {
         return Err("expected stopped incomplete cohort".into());
     }
     run::write(
         out,
-        &json!({"experiment":"GB10-GEMM-SHAPES-001","planned_results":planned,"completed_results":completed,"measured_trials":trials,"passed_candidate_validations_completed_cases":candidate_passed,"failed_candidate_validations_completed_cases":candidate_failed,"failure":failure,"telemetry_samples":rows.len(),"telemetry":telemetry,"audit":"ordered prefix only, stopped at first failed case, five valid trials per completed case, FLOP/timing contract checked; no winner or confirmation claim"}),
+        &json!({"experiment":"GB10-GEMM-SHAPES-001","planned_results":planned,"completed_results":completed,"measured_trials":trials,"passed_candidate_validations_completed_cases":candidate_passed,"failed_candidate_validations_completed_cases":candidate_failed,"failure":failure,"telemetry_samples":telemetry["samples"],"telemetry":telemetry["columns"],"malformed_telemetry_rows":telemetry["malformed_rows"],"audit":"ordered prefix only, stopped at first failed case, five valid trials per completed case, FLOP/timing contract checked; no winner or confirmation claim"}),
     )?;
     println!(
         "PASS partial-cohort audit: {completed}/{planned} results, {trials} trials; failure preserved; no winner"
     );
     Ok(())
 }
+fn timing_contract(r: &Value) -> Result<flops_ceiling::analysis::cohort::TimingContract> {
+    use flops_ceiling::analysis::cohort::TimingContract;
+    let mode: Mode = serde_json::from_value(r["mode"].clone()).map_err(|e| e.to_string())?;
+    let shape: Shape = serde_json::from_value(r["shape"].clone()).map_err(|e| e.to_string())?;
+    let c = engine::config(&mode, shape, false, false, false, false)?;
+    let replay = r["saved_algorithm_replay"] == true;
+    Ok(TimingContract {
+        trials: c.timing.trials,
+        warmup: c.timing.warmup,
+        iterations: c.timing.iterations,
+        tune_trials: if replay { 0 } else { c.tuning.trials },
+        tune_iterations: if replay { 0 } else { c.tuning.iterations },
+        tune_warmup: if replay { 0 } else { c.tuning.warmup },
+        rate_absolute_tolerance: 1e-7,
+    })
+}
 pub fn collect(root: &Path) -> Result<Vec<Group>> {
-    let jobs = run::read(&root.join("ordered-jobs.json"))?;
-    let jobs = jobs.as_array().ok_or("missing ordered jobs")?;
-    let completed = run::read(&root.join("completed.json"))?;
-    if completed["results"].as_u64() != Some(jobs.len() as u64) {
-        return Err("incomplete cohort".into());
-    }
-    let mut groups: BTreeMap<(String, String), Group> = BTreeMap::new();
-    let mut total = 0;
-    for e in fs::read_dir(root).map_err(|e| e.to_string())? {
-        let dir = e.map_err(|e| e.to_string())?.path();
-        if !dir.is_dir() || !dir.join("result.json").exists() {
-            continue;
-        }
-        let r = run::read(&dir.join("result.json"))?;
-        let job = run::read(&dir.join("job.json"))?;
-        if r["profile"] != false
-            || r["validation_after"]["passed"] != true
-            || run::read(&dir.join("exit.json"))?["success"] != true
-        {
-            return Err(format!("invalid result {}", dir.display()));
-        }
-        let mode: Mode = serde_json::from_value(r["mode"].clone()).map_err(|e| e.to_string())?;
-        let shape: Shape = serde_json::from_value(r["shape"].clone()).map_err(|e| e.to_string())?;
-        let rates: Vec<f64> =
-            serde_json::from_value(r["rates"].clone()).map_err(|e| e.to_string())?;
-        let ms: Vec<f64> =
-            serde_json::from_value(r["gpu_ms"].clone()).map_err(|e| e.to_string())?;
-        if rates.len() != 5
-            || ms.len() != 5
-            || r["warmup"] != if mode.compute == 70 { 2 } else { 100 }
-            || r["tune_trials"]
-                != if r["saved_algorithm_replay"] == true {
-                    0
-                } else {
-                    3
-                }
-            || r["tune_iterations"]
-                != if r["saved_algorithm_replay"] == true {
-                    0
-                } else if mode.compute == 70 {
-                    1
-                } else {
-                    20
-                }
-            || r["tune_warmup"]
-                != if r["saved_algorithm_replay"] == true {
-                    0
-                } else if mode.compute == 70 {
-                    2
-                } else {
-                    10
-                }
-        {
-            return Err("timing contract mismatch".into());
-        }
-        let expected_iterations = if mode.compute == 70 {
-            1
-        } else if shape.m <= 3072 && shape.n <= 3072 && shape.k <= 3072 {
-            1000
-        } else {
-            100
-        };
-        if r["iterations"] != expected_iterations {
-            return Err("iteration count mismatch".into());
-        }
-        let work = 2.0 * shape.m as f64 * shape.n as f64 * shape.k as f64;
-        for (rate, ms) in rates.iter().zip(ms.iter()) {
-            if !rate.is_finite() || *ms <= 0. || (*rate - work / ms / 1e9).abs() > 1e-7 {
-                return Err("operation/timing audit failed".into());
-            }
-        }
-        let g = groups
-            .entry((mode.name.clone(), shape.name()))
-            .or_insert_with(|| Group {
-                mode,
-                shape,
-                rates: vec![],
-                rounds: vec![],
-                files: vec![],
-            });
-        g.rates.extend(rates);
-        g.rounds.push(json!({"round":job["round"],"mean":r["mean_rate"],"selected":r["selected"],"footprints":r["footprints"],"validation":r["validation_after"]}));
-        g.files.push(dir.join("result.json"));
-        total += 1;
-    }
-    if total != jobs.len()
-        || groups
-            .values()
-            .any(|g| g.rates.len() != 15 || g.rounds.len() != 3)
-    {
-        return Err(format!(
-            "expected 3x5 trials per group; results {total}/{}",
-            jobs.len()
-        ));
-    }
-    for g in groups.values() {
-        let mut rounds = g
-            .rounds
-            .iter()
-            .filter_map(|v| v["round"].as_u64())
-            .collect::<Vec<_>>();
-        rounds.sort();
-        if rounds != [1, 2, 3] {
-            return Err("round coverage mismatch".into());
-        }
-    }
-    Ok(groups.into_values().collect())
+    flops_ceiling::analysis::cohort::collect(root, &[1, 2, 3], timing_contract)
 }
 pub fn summarize(root: &Path, predictions: &Path, out: &Path) -> Result<()> {
     let groups = collect(root)?;
@@ -405,28 +281,15 @@ pub fn export_profiles(root: &Path, out: &Path) -> Result<()> {
     let mut profiles = vec![];
     for dir in dirs {
         let name = dir.file_name().unwrap().to_string_lossy();
-        let result = std::process::Command::new("/opt/nvidia/nsight-compute/2025.3.1/ncu")
-            .arg("--import")
-            .arg(dir.join("capture.ncu-rep"))
-            .args(["--page", "details", "--csv"])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !result.status.success() {
-            return Err("profile export failed".into());
-        }
-        fs::write(out.join(format!("{name}.csv")), &result.stdout).map_err(|e| e.to_string())?;
-        let kernels =
-            flops_ceiling::analysis::ncu_details(&String::from_utf8_lossy(&result.stdout));
-        let sass = std::process::Command::new("/opt/nvidia/nsight-compute/2025.3.1/ncu")
-            .arg("--import")
-            .arg(dir.join("capture.ncu-rep"))
-            .args(["--page", "source", "--print-source", "sass"])
-            .output()
-            .map_err(|e| e.to_string())?;
-        fs::write(out.join(format!("{name}-sass.txt")), &sass.stdout).map_err(|e| e.to_string())?;
-        fs::write(out.join(format!("{name}-sass.stderr")), &sass.stderr)
-            .map_err(|e| e.to_string())?;
-        profiles.push(json!({"source":dir,"job":run::read(&dir.join("job.json"))?,"kernels":kernels,"sass_export_exit":sass.status.code()}));
+        let mut export = flops_ceiling::profiling::export(
+            Path::new(run::NCU),
+            &dir.join("capture.ncu-rep"),
+            out,
+            &name,
+        )?;
+        export["source"] = json!(dir);
+        export["job"] = run::read(&dir.join("job.json"))?;
+        profiles.push(export);
     }
     run::write(&out.join("summary.json"), &json!(profiles))
 }

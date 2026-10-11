@@ -5,7 +5,7 @@ consume one configurable GEMM engine in `flops_ceiling::gemm`. The experiment
 has a normal Cargo path dependency; it no longer includes private bindings or
 owns a second GEMM engine. Backward compatibility was explicitly not required.
 The old `BenchmarkConfig` and root-level GEMM entry points have been removed.
-This completes the shared execution engine, not the entire workflow separation.
+Execution and workflow mechanisms are package APIs; research policy remains local.
 
 ## Ownership
 
@@ -14,9 +14,10 @@ This completes the shared execution engine, not the entire workflow separation.
 | Typed arithmetic, scaling and output configuration; backend contract checks | Arithmetic cohorts and which outputs to compare |
 | Deterministic encoding, padded scales, decoded-input references, validation | Seeds, scale patterns, sample counts and numerical acceptance limits |
 | GPU resources, heuristic/split-K search, graph/stream timing and checked replay | Shapes, ordering, warmups, repetitions, confirmation and tie rules |
-| Versioned execution records and telemetry | Study ID, job envelopes, artifact paths, journals and interpretation |
+| Versioned execution records, process logs/exit records and owned telemetry processes | Study ID, job envelopes, queues, artifact paths, journals and interpretation |
 | Numerical output inspection and owned instruction-probe execution | Diagnostic hypotheses, CPU reduction controls and PTX generation |
-| Statistics, Nsight CSV decoding, unit conversion, capacity and wave math | GB10 constants, assumed rates, profiler commands/container and evidence joins |
+| Cohort checks, statistics, encoded footprints, Nsight capture/export and replay evidence coverage | GB10 constants, assumed rates, tool/container paths, capture settings and acceptance rules |
+| Unit conversion, capacity and wave math | Hardware model, hypotheses and interpretation |
 
 The package contains no study ID, 48-SM assumption, shape sweep or external
 artifact path. `gemm::Config` records each caller's supplied policy. CUDA
@@ -51,26 +52,43 @@ same inputs, resources, validation, selection and measurement path as cuBLASLt.
 Native Tensor Core attribution still requires separate profiler evidence.
 Configuration and numerical implementation flags alone do not establish it.
 
-## Remaining mixed infrastructure
+## Shared workflow
 
-A source audit on 2026-10-11 found 3,694 Rust lines still in the experiment
-harness. They are not all experiment-specific. The ownership table above is
-the intended boundary; these mechanisms still need further separation:
+- `workflow::{CommandSpec, Logs, run}` execute tools directly, capture stdout and
+  stderr, and record command/environment overrides, timestamps, exit status and
+  spawn errors. Nonzero exits are recorded outcomes; callers choose whether to
+  stop or retain an unsupported capability probe. `Monitor` owns a background
+  sampler, kills/reaps it on drop and records whether the owner stopped it.
+  `stop` also reports shutdown/record-write errors to the caller. Callers supply
+  fresh artifact paths; these APIs do not allocate run IDs or journal entries.
+- `analysis::cohort::{collect, TimingContract}` checks the planned job multiset,
+  successful exits, matching mode/shape, numerical validity, finite timings,
+  `2*M*N*K` rate consistency and requested round coverage. A caller callback
+  supplies timing requirements per record. Group statistics use audited samples.
+  The experiment derives its contract from its execution policy adapter.
+- `profiling::Capture` builds direct or container-launched Nsight commands from
+  explicit replay/cache/clock settings, metrics, sections and optional launch
+  counts. `details`/`export` preserve tool exit evidence alongside CSV and SASS.
+  The experiment owns its pinned image, mounts, host tool paths and counter list.
+- `profiling::{distinct_selections, verify_replay, verify_coverage}` deduplicate
+  mode/shape/opaque-algorithm identities and match measured selections to valid
+  saved replays. Counter, required launch counts and SASS requirements are explicit
+  caller policy. Evidence matching is scoped to a caller's comparison environment;
+  permission to execute saved algorithms still uses `gemm::SavedAlgorithm` checks.
+- `gemm::Mode::footprint` and datatype/scale `storage_bytes` share allocation math
+  with the encoders and output buffer. They account for packed FP4, FP64 and
+  padded block scales, check overflow, and reject unimplemented storage layouts.
+  No/scalar scaling reserves four bytes per operand as the engine does. Workspace
+  and host reference buffers are excluded; this is not measured memory traffic.
+- `analysis::summary`, `csv_columns` and `metric_si` handle statistics, telemetry
+  availability and profiler units. Missing/nonfinite telemetry is unavailable,
+  never zero; malformed CSV rows are counted separately.
 
-| Current source | Reusable mechanism still local | Study choices to retain |
-| --- | --- | --- |
-| [run.rs](../experiments/gb10-gemm-shapes/harness/src/run.rs) | Child-process logs/exit records, telemetry process lifetime, duplicated profiler command construction | Queues, phase ordering, artifact locations, image/tool paths and capture settings |
-| [analysis.rs](../experiments/gb10-gemm-shapes/harness/src/analysis.rs) | Record loading/grouping, operation/time consistency checks, Nsight export invocation | Required rounds/trials, confirmation membership and interpretation |
-| [tensor.rs](../experiments/gb10-gemm-shapes/harness/src/tensor.rs) | Descriptor deduplication and matching measurements to replay evidence | Which rows require native evidence, counters and capture counts |
-| [outputs.rs](../experiments/gb10-gemm-shapes/harness/src/outputs.rs), [roofline.rs](../experiments/gb10-gemm-shapes/harness/src/roofline.rs), [theory.rs](../experiments/gb10-gemm-shapes/harness/src/theory.rs) | Repeated byte/scale-footprint formulas and statistics, despite existing package statistics | Output pairing, shapes, hardware assumptions and prediction rules |
-| [native.rs](../experiments/gb10-gemm-shapes/harness/src/native.rs) | Compiler invocation and capture of tool output/status | Instruction cases, generated probes, expected values and rounding hypotheses |
-
-Further extraction is proposed, not implemented by this audit. Generic checks
-can accept the experiment's explicit protocol rather than embedding three rounds,
-five trials or its 2% leading-group rule. The remaining `engine.rs` is a
-100-line policy adapter calling the package, not another execution engine.
-The hardcoded study plans and historical diagnostic interpretation legitimately
-remain local. Moving entire modules would also move those research decisions.
+The experiment retains shape/mode cohorts, phase ordering, numerical thresholds,
+three-round/five-trial repetitions, the 2% leading-group rule, historical stopped-run
+interpretation, generated PTX probes and report composition. Its `engine.rs` is
+an execution-policy adapter, not a second GEMM engine. The package neither
+chooses a best shape nor embeds GB10 assumptions in these shared mechanisms.
 
 ## Evidence and scope
 

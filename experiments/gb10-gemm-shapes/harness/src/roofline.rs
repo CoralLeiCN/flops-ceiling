@@ -3,9 +3,7 @@ use super::*;
 use std::collections::BTreeMap;
 
 fn summary(xs: &[f64]) -> Value {
-    let mean = xs.iter().sum::<f64>() / xs.len() as f64;
-    let sd = (xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (xs.len() - 1) as f64).sqrt();
-    json!({"mean":mean,"sample_sd":sd,"n":xs.len()})
+    flops_ceiling::analysis::summary(xs)
 }
 
 /// Preserve incomplete coverage explicitly; never manufacture a completed cohort.
@@ -62,26 +60,19 @@ pub fn stopped(root: &Path, out: &Path) -> Result<()> {
             }
         }
         let s: Shape = serde_json::from_value(r["shape"].clone()).map_err(|e| e.to_string())?;
-        let rates: Vec<f64> =
-            serde_json::from_value(r["rates"].clone()).map_err(|e| e.to_string())?;
-        let ms: Vec<f64> =
-            serde_json::from_value(r["gpu_ms"].clone()).map_err(|e| e.to_string())?;
+        let rates = flops_ceiling::analysis::cohort::audit_rates(&r, 5, 1e-7)?;
+        let ms = &r["gpu_ms"];
         let work = 2.0 * s.m as f64 * s.n as f64 * s.k as f64;
         let iterations = if s.m <= 3072 && s.n <= 3072 && s.k <= 3072 {
             1000
         } else {
             100
         };
-        if rates.len() != 5
-            || ms.len() != 5
-            || r["iterations"] != iterations
+        if r["iterations"] != iterations
             || r["warmup"] != 100
             || r["tune_warmup"] != 10
             || r["tune_trials"] != 3
             || r["tune_iterations"] != 20
-            || rates.iter().zip(&ms).any(|(p, t)| {
-                !p.is_finite() || !t.is_finite() || *t <= 0.0 || (*p - work / t / 1e9).abs() > 1e-7
-            })
         {
             return Err(format!("timing audit failed {}", dir.display()));
         }
@@ -304,24 +295,8 @@ pub fn analyze(root: &Path, out: &Path) -> Result<()> {
                     && g.shape.name() == s.name()
             })
             .ok_or("profile group missing")?;
-        let source = Path::new(p["source"].as_str().ok_or("profile source")?);
-        let captured = run::read(&source.join("target/result.json"))?;
-        let saved = run::read(Path::new(
-            p["job"]["replay"].as_str().ok_or("replay source")?,
-        ))?;
-        if captured["profile"] != true
-            || captured["validation_after"]["passed"] != true
-            || captured["selected"]["opaque"] != saved["selected"]["opaque"]
-            || captured["gpu_ms"].as_array().map(Vec::len) != Some(3)
-            || run::read(&source.join("exit.json"))?["success"] != true
-            || p["sass_export_exit"] != 0
-        {
-            return Err("profile replay/validation audit failed".into());
-        }
+        let (_, saved) = flops_ceiling::profiling::verify_replay(p, 3, true)?;
         let kernels = p["kernels"].as_object().ok_or("kernels missing")?;
-        if kernels.is_empty() || kernels.len() % 3 != 0 {
-            return Err("expected three complete diagnostic launches".into());
-        }
         let mut bytes = 0.0;
         let mut seconds = 0.0;
         let mut details = vec![];
@@ -354,30 +329,21 @@ pub fn analyze(root: &Path, out: &Path) -> Result<()> {
             "rounds_matching_captured_algorithm":g.rounds.iter().filter(|r|r["selected"]["opaque"]==saved["selected"]["opaque"]).map(|r|r["round"].clone()).collect::<Vec<_>>(),
             "profiles":details}));
     }
-    let mut telemetry = serde_json::Map::new();
     let text =
         fs::read_to_string(root.join("measurement/telemetry.csv")).map_err(|e| e.to_string())?;
-    let samples = text
-        .lines()
-        .skip(1)
-        .map(run::csv)
-        .filter(|r| r.len() == 9)
-        .collect::<Vec<_>>();
-    for (i, key) in [
-        (3, "temperature_c"),
-        (4, "utilization_percent"),
-        (5, "power_w"),
-        (6, "sm_clock_mhz"),
-        (7, "memory_clock_mhz"),
-        (8, "power_limit_w"),
-    ] {
-        let values = samples
-            .iter()
-            .filter_map(|r| r[i].split_whitespace().next()?.parse::<f64>().ok())
-            .collect::<Vec<_>>();
-        telemetry.insert(key.into(),json!({"available":values.len(),"unavailable":samples.len()-values.len(),
-            "min":values.iter().copied().reduce(f64::min),"max":values.iter().copied().reduce(f64::max)}));
-    }
+    let telemetry = flops_ceiling::analysis::csv_columns(
+        &text,
+        9,
+        &[
+            (3, "temperature_c"),
+            (4, "utilization_percent"),
+            (5, "power_w"),
+            (6, "sm_clock_mhz"),
+            (7, "memory_clock_mhz"),
+            (8, "power_limit_w"),
+        ],
+    )?;
+
     run::write(
         out,
         &json!({"experiment":"GB10-GEMM-SHAPES-001","source":root,"created_ms":now(),

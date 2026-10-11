@@ -353,14 +353,7 @@ impl Plan {
                 d,
                 a: Buffer::upload(&a.bytes)?,
                 b: Buffer::upload(&b.bytes)?,
-                output: Buffer::new(
-                    s.m * s.n
-                        * match mode.output {
-                            0 | 10 => 4,
-                            1 => 8,
-                            _ => 2,
-                        },
-                )?,
+                output: Buffer::new(c.mode.output.storage_bytes(s.m * s.n)?)?,
                 workspace: Buffer::new(c.tuning.workspace_bytes)?,
                 _sa: sa,
                 _sb: sb,

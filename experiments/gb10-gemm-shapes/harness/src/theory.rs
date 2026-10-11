@@ -171,10 +171,9 @@ pub fn analyze(root: &Path, model_path: &Path, out: &Path) -> Result<()> {
             .collect::<std::result::Result<Vec<_>, _>>()?
             .iter()
             .sum::<u64>();
-        let mean = group.rates.iter().sum::<f64>() / group.rates.len() as f64;
-        let sd = (group.rates.iter().map(|v| (v - mean).powi(2)).sum::<f64>()
-            / (group.rates.len() - 1) as f64)
-            .sqrt();
+        let stats = flops_ceiling::Statistics::of(&group.rates);
+        let mean = stats.mean;
+        let sd = stats.sample_stddev.ok_or("insufficient samples")?;
         let mut entry = evaluate(&model, &group.mode, group.shape, q, Some(mean))?;
         entry["measured_sample_sd"] = json!(sd);
         entry["source_files"] = json!(group.files);

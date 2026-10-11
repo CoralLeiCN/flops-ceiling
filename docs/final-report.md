@@ -1341,3 +1341,34 @@ preserved at
 [the extraction verification run](/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/runs/2026-10-11T09-15-16Z-package-extraction/).
 Hardware/software remained GB10, driver 580.173.02, CUDA runtime 13.0.96,
 cuBLASLt 13.1.1.3 and Rust 1.98.1. No large high-precision sweep was run.
+
+## Shared workflow verification (2026-10-11)
+
+`GB10-GEMM-SHAPES-001` now uses package APIs for process/telemetry ownership,
+Nsight capture/export, cohort auditing, saved-selection evidence coverage,
+statistics and encoded storage calculations. Study policies remain in the
+experiment. See the [implemented boundary](reusable-gemm-design.md#shared-workflow).
+
+- Re-audited all 618 paired-output cases (3,090 trials, 593 profiled selections)
+  and the 108-case Tensor Core cohort (540 trials, 102 profiled selections).
+  Paired-output numerical report fields and rankings match the frozen report
+  within floating-point comparison tolerance, allowing ordering and the earlier
+  generic wording change from “GB10 peak” to “hardware peak”.
+- Shared footprint calculations match all 80 archived small preparation cases;
+  current encoder allocation lengths agree. One BF16 128×128×256 cohort passed
+  three rounds/five trials, numerical validation and the shared timing audit.
+- One saved BF16 selection passed a three-launch Nsight capture, details/SASS
+  export and positive Tensor Core counter coverage. The existing rounding
+  diagnostic compiled and completed its 30 launches through shared tool execution.
+  Expected failure controls verified tool spawn/nonzero-exit recording, invalid
+  rate/counter rejection and unsupported/overflowing storage rejection. Telemetry
+  controls verified missing values remain unavailable and monitors are reaped.
+- Default, optional cuTile and harness builds, the existing Cargo doctest and
+  formatting checks passed. Two API-integration compile errors were fixed. An
+  initial report comparison rejected the known wording change above; the corrected
+  verifier retained comparison of every numerical field. No GPU run failed.
+
+This verifies consolidation, not new best-shape results. Exact commands, source,
+failures and results are preserved in the
+[workflow verification run](/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/runs/2026-10-11T20-00-10Z-workflow-consolidation/).
+The hardware/software versions match the extraction verification above.

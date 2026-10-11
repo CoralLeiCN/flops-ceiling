@@ -1,7 +1,7 @@
 //! Native capability probes, distinct from complete GEMM shape measurements.
 use super::*;
 use flops_ceiling::gemm::inputs;
-use std::process::Command;
+use flops_ceiling::workflow::{self, CommandSpec, Logs};
 #[derive(Clone, Serialize, Deserialize)]
 struct Probe {
     a: String,
@@ -231,13 +231,16 @@ pub fn compile(out: &Path) -> Result<()> {
             "-o".into(),
             dir.join("probe.cubin").to_string_lossy().into_owned(),
         ];
-        let result = Command::new("/usr/local/cuda/bin/ptxas")
-            .args(&args)
-            .output()
-            .map_err(|e| e.to_string())?;
-        fs::write(dir.join("ptxas.stdout"), &result.stdout).map_err(|e| e.to_string())?;
-        fs::write(dir.join("ptxas.stderr"), &result.stderr).map_err(|e| e.to_string())?;
-        let r = json!({"probe":probe,"command":{"program":"/usr/local/cuda/bin/ptxas","args":args},"exit_code":result.status.code(),"compiled":result.status.success(),"directory":dir,"finished_ms":now()});
+        let command = CommandSpec::new("/usr/local/cuda/bin/ptxas", args);
+        let result = workflow::run(
+            &command,
+            &Logs {
+                stdout: dir.join("ptxas.stdout"),
+                stderr: dir.join("ptxas.stderr"),
+                record: dir.join("ptxas-exit.json"),
+            },
+        )?;
+        let r = json!({"probe":probe,"command":command,"exit_code":result.exit_code,"compiled":result.success,"directory":dir,"finished_ms":now()});
         run::write(&dir.join("compile.json"), &r)?;
         records.push(r);
     }
@@ -444,19 +447,16 @@ ret;
         "-o".into(),
         out.join("probe.cubin").to_string_lossy().into_owned(),
     ];
-    let result = Command::new("/usr/local/cuda/bin/ptxas")
-        .args(&args)
-        .output()
-        .map_err(|e| e.to_string())?;
-    fs::write(out.join("ptxas.stdout"), &result.stdout).map_err(|e| e.to_string())?;
-    fs::write(out.join("ptxas.stderr"), &result.stderr).map_err(|e| e.to_string())?;
-    run::write(
-        &out.join("compile.json"),
-        &json!({"command":{"program":"/usr/local/cuda/bin/ptxas","args":args},"exit_code":result.status.code(),"finished_ms":now()}),
-    )?;
-    if !result.status.success() {
-        return Err("rounding probe compilation failed".into());
-    }
+    let command = CommandSpec::new("/usr/local/cuda/bin/ptxas", args);
+    workflow::run(
+        &command,
+        &Logs {
+            stdout: out.join("ptxas.stdout"),
+            stderr: out.join("ptxas.stderr"),
+            record: out.join("compile.json"),
+        },
+    )?
+    .require_success()?;
     Ok(())
 }
 pub fn rounding_execute(compiled: &Path, out: &Path) -> Result<()> {

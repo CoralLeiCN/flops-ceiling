@@ -120,18 +120,12 @@ pub fn generate(
         return Err(format!("encoder missing for scale {scale_mode}"));
     }
     let count = rows * k;
-    let size = match t {
-        0 => 4,
-        1 => 8,
-        2 | 14 => 2,
-        _ => 1,
-    };
-    let mut bytes = vec![0; if t == 33 { count / 2 } else { count * size }];
+    let mut bytes = vec![0; dtype.storage_bytes(count)?];
     let mut decoded = vec![0.0; count];
     let block = if scale_mode == 1 { 16 } else { 32 };
     let cols = k / block;
     let mut scales = if scale_mode > 0 {
-        vec![0; rows.div_ceil(128) * cols.div_ceil(4) * 512]
+        vec![0; scaling.storage_bytes(rows, k)?]
     } else {
         1_f32.to_ne_bytes().to_vec()
     };

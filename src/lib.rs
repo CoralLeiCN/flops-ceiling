@@ -3,10 +3,12 @@ pub mod analysis;
 mod ffi;
 pub mod gemm;
 pub mod probe;
+pub mod profiling;
 pub mod registers;
 pub mod theory;
 #[cfg(feature = "cutile")]
 mod tile;
+pub mod workflow;
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use std::{

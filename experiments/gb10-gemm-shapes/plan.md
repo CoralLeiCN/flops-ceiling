@@ -41,13 +41,18 @@ The [implementation boundary](../../docs/reusable-gemm-design.md) assigns mode
 selection, shape lists, hypotheses, seeds, scale patterns, tolerances and
 repetition rules to this experiment. Backward compatibility is not required.
 
-The surrounding workflow still contains reusable mechanisms, as recorded in
-the [remaining-source audit](../../docs/reusable-gemm-design.md#remaining-mixed-infrastructure).
-Proposed next consolidation: separate process/telemetry/profiler plumbing,
-record aggregation and evidence matching from caller-supplied study rules;
-reuse package statistics and centralize footprint calculations. These further
-extractions have not yet been implemented. Keep shapes, cohorts, hypotheses,
-acceptance thresholds and interpretation in this workspace.
+Workflow consolidation is implemented through the package's
+[shared APIs](../../docs/reusable-gemm-design.md#shared-workflow). Process and
+telemetry ownership, profiler invocation/export, cohort checks, selection-evidence
+matching, storage math and statistics come from the package. Shape selection,
+cohorts, hypotheses, acceptance thresholds and interpretation remain here.
+
+Workflow verification: re-audit the frozen 618-case paired-output cohort and
+108-case Tensor Core cohort, compare report statistics/rankings and 80 encoded
+footprints, then run one BF16 128×128×256 setup with three rounds/five trials,
+one saved-algorithm profile with three launches, and the existing rounding probe.
+Exercise tool-failure and unavailable-telemetry handling. These are integration
+checks, not additional best-shape evidence.
 
 Migration verification is separate from the completed performance cohort:
 compare all 20 implemented rows at 128×128×256 and 128×256×512 with ordinary

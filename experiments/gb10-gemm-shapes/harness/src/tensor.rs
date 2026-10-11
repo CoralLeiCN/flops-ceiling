@@ -1,6 +1,5 @@
 //! A bounded Tensor Core-only cohort, separate from historical CUDA-core controls.
 use super::*;
-use std::collections::BTreeSet;
 
 const PHASE: &str = "tensor-only-small-shape-comparison";
 
@@ -87,25 +86,15 @@ pub fn plan(native: &Path, out: &Path) -> Result<()> {
         evidence.push(proof.clone());
         predictions.push(json!({"mode":m,"predictions":[{"shape":{"m":1024,"n":1536,"k":1024}}]}));
         for n in [1280_usize, 1536, 1792] {
-            let bytes = |t: &Value, count: usize| match t.as_i64().unwrap() {
-                0 | 10 => count * 4,
-                2 | 14 => count * 2,
-                33 => count / 2,
-                _ => count,
-            };
-            let scales = |v: &Value, rows: usize| {
-                if v.as_i64().unwrap() > 0 {
-                    let block = if *v == 1 { 16 } else { 32 };
-                    rows.div_ceil(128) * (1024_usize / block).div_ceil(4) * 512
-                } else {
-                    4
-                }
-            };
-            let q = bytes(&m["a"], 1024 * 1024)
-                + bytes(&m["b"], n * 1024)
-                + bytes(&m["output"], 1024 * n)
-                + scales(&m["scale_a"], 1024)
-                + scales(&m["scale_b"], n);
+            let mode: Mode = serde_json::from_value(m.clone()).map_err(|e| e.to_string())?;
+            let q = mode
+                .gemm()?
+                .footprint(Shape {
+                    m: 1024,
+                    n,
+                    k: 1024,
+                })?
+                .total;
             candidates.push(json!({"mode":m,"shape":{"m":1024,"n":n,"k":1024},
                 "nominal_bytes_including_scalar_scale_storage":q,
                 "compulsory_ops_per_byte":2.0*1024.0*n as f64*1024.0/q as f64,
@@ -175,19 +164,13 @@ pub(crate) fn profile_groups(groups: Vec<analysis::Group>, out: &Path) -> Result
     if out.exists() {
         return Err("profile job output exists".into());
     }
-    let mut seen = BTreeSet::new();
-    let mut jobs = vec![];
-    for group in groups {
-        for file in group.files {
-            let r = run::read(&file)?;
-            let key = json!([r["mode"], r["shape"], r["selected"]["opaque"]]).to_string();
-            if seen.insert(key) {
-                jobs.push(json!({"mode":r["mode"],"shape":r["shape"],"replay":file,
-                    "profile":true,"correctness":false,"phase":"tensor-only-attribution",
-                    "metrics":"sm__inst_executed_pipe_tensor.sum,sm__inst_executed_pipe_fma.sum,sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_elapsed,lts__t_bytes.sum,lts__t_sector_hit_rate.pct,gpu__time_duration.sum"}));
-            }
-        }
-    }
+    let selected =
+        flops_ceiling::profiling::distinct_selections(groups.into_iter().flat_map(|g| g.files))?;
+    let jobs = selected.into_iter().map(|(file, r)| {
+        json!({"mode":r["mode"],"shape":r["shape"],"replay":file,
+            "profile":true,"correctness":false,"phase":"tensor-only-attribution",
+            "metrics":"sm__inst_executed_pipe_tensor.sum,sm__inst_executed_pipe_fma.sum,sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_elapsed,lts__t_bytes.sum,lts__t_sector_hit_rate.pct,gpu__time_duration.sum"})
+    }).collect::<Vec<_>>();
     run::write(out, &json!(jobs))?;
     println!("Frozen {} distinct selected-algorithm captures", jobs.len());
     Ok(())
@@ -208,52 +191,15 @@ pub fn audit(root: &Path, out: &Path) -> Result<()> {
 }
 
 pub(crate) fn verify_profiles(source: &Path, groups: &[analysis::Group]) -> Result<usize> {
-    let profiles = run::read(source)?;
-    let mut verified = BTreeSet::new();
-    for p in profiles.as_array().ok_or("profiles array")? {
-        let dir = Path::new(p["source"].as_str().ok_or("profile path")?);
-        let r = run::read(&dir.join("target/result.json"))?;
-        let saved = run::read(Path::new(
-            p["job"]["replay"].as_str().ok_or("saved result path")?,
-        ))?;
-        let kernels = p["kernels"].as_object().ok_or("profile kernels")?;
-        let native_launches = kernels
-            .values()
-            .filter(|k| {
-                k["metrics"]["sm__inst_executed_pipe_tensor.sum"]["number"]
-                    .as_f64()
-                    .is_some_and(|v| v.is_finite() && v > 0.)
-            })
-            .count();
-        if native_launches < 3
-            || native_launches % 3 != 0
-            || r["mode"] != saved["mode"]
-            || r["shape"] != saved["shape"]
-            || r["selected"]["opaque"] != saved["selected"]["opaque"]
-            || r["profile"] != true
-            || r["validation_after"]["passed"] != true
-            || r["gpu_ms"].as_array().map(Vec::len) != Some(3)
-            || run::read(&dir.join("exit.json"))?["success"] != true
-            || p["sass_export_exit"] != 0
-        {
-            return Err(format!(
-                "native replay evidence failed at {}",
-                dir.display()
-            ));
-        }
-        verified.insert(json!([r["mode"], r["shape"], r["selected"]["opaque"]]).to_string());
-    }
-    for g in groups {
-        for file in &g.files {
-            let r = run::read(file)?;
-            let key = json!([r["mode"], r["shape"], r["selected"]["opaque"]]).to_string();
-            if !verified.contains(&key) {
-                return Err(format!(
-                    "measured variant lacks native evidence: {}",
-                    file.display()
-                ));
-            }
-        }
-    }
-    Ok(verified.len())
+    flops_ceiling::profiling::verify_coverage(
+        source,
+        groups.iter().flat_map(|g| g.files.iter().cloned()),
+        &flops_ceiling::profiling::EvidencePolicy {
+            counter: "sm__inst_executed_pipe_tensor.sum",
+            measured_launches: 3,
+            minimum_positive_launches: 3,
+            positive_launch_multiple: 3,
+            require_sass: true,
+        },
+    )
 }
