@@ -58,48 +58,31 @@ artifact locations. Paths below are arguments, not literal output names.
 | `rounding-compile OUTPUT` | Compile the single-product FP16 MMA rounding diagnostic |
 | `rounding-execute COMPILED OUTPUT` | Verify fragment placement, then compare eight rounding cases with nearest-even and toward-zero models; three replays per case |
 
-The first attempt stopped at FP16/FP32-output 6144³ numerical validation.
-Inventory, small validation, native probes, prediction generation, sweep
-stop behavior, partial audit, numerical diagnosis and four saved-algorithm
-Nsight captures were exercised. Split-K variants pass the original FP16
-criterion; the revised floating-point search also passed the large preflight.
-The expanded sweep was stopped at the user's direction after 712 cases;
-the complete-cohort confirmation queue was cancelled. The revised small
-roofline controls use explicit `jobs`, not the older `sweep`/`confirm`/`fp64-plan`
-commands, which retain their original large-shape behavior. The two small
-cohorts and 14 saved-algorithm profiles completed and were audited. All 61
-instruction forms passed their exact controls after correcting E2M1 byte
-padding; six lower to INT8. The rounding diagnostic also completed. These
-register probes do not replace complete-GEMM shape coverage.
-Use `tensor-plan`/`tensor-run` for the original bounded three-shape comparison;
-the paired-output follow-up uses the `outputs-*` flow below.
-The generic `jobs` command and historical control planners remain diagnostic
-tools; they do not enforce the current comparison's arithmetic-mode boundary.
-The Tensor Core planner reads the original native-summary artifact and checks
-the corresponding validated GEMM results/captures. Its setup and prediction
-files belong in the external run directory, frozen before timing.
-New plans embed [theory-model.json](../theory-model.json) and per-candidate
-calculations. The default 2.4 GHz clock and operation-rate scenarios are
-explicit assumptions; unresolved per-mode GB10 rates are not hardware peaks.
-`tensor-theory` uses the model file named on the command line and existing
-`measurement/` and `traffic-audit.json` evidence, without GPU execution.
-Custom `tensor_rate_assumptions` entries use exact mode names and require a
-positive `ops_per_cycle_per_sm` and a nonempty `basis`. They remain conditional.
-The bounded setup completed all 108 cases / 540 trials, and `tensor-audit`
-verified native Tensor Core execution for all 102 selected configuration
-variants. `roofline-analyze` joined their separate traffic and occupancy captures.
-Do not use preliminary results as a complete ranking or silently rerun the
-failed case with weaker acceptance rules.
+## Comparison flows
 
-Source, binary, protocol and prediction snapshots accompany the raw attempt.
-The paired-output follow-up uses `outputs-prepare`, the existing `native` and
-`summarize-native` commands, then `outputs-plan`/`outputs-run`. Execute the
-frozen confirmation jobs with `jobs`; summarize each cohort separately and
-use `profile-jobs`/`export-profiles` before `outputs-audit`. Its lower-precision
-shape list has eight candidates; TF32 retains three small rectangles. No
-full-FP32 CUDA-core or FP64 row is added. See the
-[declared output comparison](../plan.md#bf16fp32-output-and-shape-gap-declared-2026-10-10).
-Later analysis-driver additions do not replace that frozen measured binary.
-See the [protocol](../protocol.md) for numerical limits and input encodings and
-the [single maintained report](../../../docs/final-report.md#gb10-gemm-shapes-001-execution-2026-10-10)
-for observations and external evidence. No raw measurements belong in Git.
+- Paired outputs: `outputs-prepare`, `native`, `summarize-native`, then
+  `outputs-plan`/`outputs-run`. Freeze confirmation with `outputs-confirm-plan`
+  and execute its jobs with `jobs`. Use `outputs-profile-plan`, `profile-jobs`
+  and `export-profiles` before `outputs-audit`.
+- Original common three-shape setup: `tensor-plan`/`tensor-run`, then
+  `tensor-profile-plan`, `profile-jobs`, `export-profiles` and `tensor-audit`.
+- Small FP32/TF32 diagnostic controls: `roofline-plan` or `roofline-fixed-plan`,
+  explicit `jobs`, separate saved profiles, then `roofline-analyze`.
+
+The [plan](../plan.md) owns shape lists, ordering and queue status. Historical
+`sweep`, `confirm`, `preflight`, `fixed-plan` and `fp64-plan` commands retain
+large-case behavior and are not current execution queues. Generic `jobs` does
+not enforce the Tensor Core arithmetic boundary; use the guarded setup runners
+for that comparison.
+
+Plans embed [theory-model.json](../theory-model.json) and candidate calculations.
+`tensor-theory RUN_ROOT MODEL_JSON OUTPUT_JSON` audits existing `measurement/`
+and `traffic-audit.json` evidence without GPU execution. Exact mode-name rate
+overrides require a positive `ops_per_cycle_per_sm` and nonempty `basis`; the
+[specification](../spec.md#calculations-accompanying-each-gemm-test) explains their
+conditional meaning.
+
+Current saved replay requires package records; earlier binaries and evidence
+remain frozen. Refer to the [protocol](../protocol.md) for numerical/timing rules
+and the [results report](../../../docs/final-report.md) for measured findings
+and external evidence. Driver additions do not relabel historical measurements.

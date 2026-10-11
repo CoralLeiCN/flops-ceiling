@@ -2,8 +2,8 @@
 
 `GB10-GEMM-SHAPES-001` · Reviewed 2026-10-11 (Europe/London).
 
-Use one experiment, versioned in this repository and separate from the
-`flops-ceiling` package, to answer:
+Use one experiment with related comparisons, versioned in this repository and
+separate from the `flops-ceiling` package, to answer:
 
 1. How many streaming multiprocessors (SMs) and CUDA cores does GB10 have?
 2. How do those hardware specifications relate to matrix shape and GEMM performance?

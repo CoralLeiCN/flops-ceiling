@@ -79,6 +79,9 @@ benchmarking and experiment-journal guidance for this repository's scope.
   `docs/final-report.md`. Consolidate verified conclusions, comparison scope,
   limitations and external evidence locations there. Keep usage/API guides
   focused on implemented behavior rather than duplicating result tables.
+- Organize related comparisons by the question they answer. Describe common
+  methods once, preserving each cohort's distinct settings, results, limitations
+  and evidence links; do not pool trials merely to simplify the documentation.
 - Store detailed results, append-only experiment journals, imported reports and
   research notes outside the repository, under
   `/home/coral/inference-artifacts/flops-ceiling/` on this host. Keep them out of

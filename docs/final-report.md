@@ -1,22 +1,16 @@
 # DGX Spark performance: final report
 
-Consolidated on 2026-09-29 from measurements on 2026-09-27–28.
-Build and correctness verification updated on 2026-10-03; a cuBLASLt shape
-comparison was added on 2026-10-06, with theoretical and measured FP32
-candidate-shape follow-ups on 2026-10-07 and an explicit FP32/TF32 comparison
-on 2026-10-08 UTC. The dedicated GB10 experiment added inventory, numerical
-diagnostics, small roofline/wave controls and paired-output shape confirmation
-on 2026-10-10 UTC. September results retain their original measurement cohorts
-and are reported separately from the new comparisons.
-This is the repository's single maintained results report. Detailed journals,
-imported reports, research notes and raw artifacts are stored outside Git.
+Reviewed 2026-10-11 (Europe/London). This is the single maintained account of
+GB10 measurements from September 27 through October 11. Results are organized
+by the question tested: hardware coverage, shape/output performance, causal
+controls, numerical behavior and implementation verification. Repeated setups
+share a methods description; cohorts retain their own settings and evidence.
 
-The Rust benchmarks produce validated BF16, FP8, NVFP4 and full FP32 results,
-with an explicit cuBLASLt TF32 mode added for the Oct 8 UTC comparison.
-Observed NVFP4 rates include approximately **493 TFLOPS for repeated register
-instructions** in September and **344 TFLOPS for an 8192³ cuBLASLt GEMM** in
-the October shape comparison. These are different workloads and do not
-establish sustained hardware ceilings or inference throughput.
+The dedicated study is `GB10-GEMM-SHAPES-001`. September and October 6–8 results
+are historical comparisons, not retroactive runs of that study. Detailed
+journals, raw measurements, failed attempts and profiler captures remain in the
+external archive. The tables report best tested shapes within their bounds,
+not sustained hardware ceilings or inference throughput.
 
 ## Tensor Core performance summary
 
@@ -63,41 +57,17 @@ support direct BF16 output under the tested
 This is a library configuration limit, not a claim that the hardware cannot
 perform an additional output conversion.
 
-Discovery tested eight shapes for each lower-precision row and three small
-rectangles for TF32. The separate confirmation retested the union of both
-outputs' top two and predicted shapes. **465 discovery cases / 2325 trials**
-and **153 confirmation cases / 765 trials** passed validation. A leading group
-includes every shape within the predeclared 2% threshold and every round winner;
-this is a descriptive rule, not a confidence interval. All **593 selected
-configurations** passed separate validated Nsight replays with positive Tensor
-Core counters. See the
-[paired-output method and evidence](#paired-bf16fp32-outputs-and-shape-confirmation-2026-10-10)
-for timing, output ratios, theoretical prediction outcomes and limitations.
+Discovery and independent confirmation used fresh matched output measurements;
+every selected configuration has separate validated Tensor Core counter evidence.
+See the [paired-output comparison](#paired-bf16fp32-outputs-and-shape-confirmation-2026-10-10)
+for candidate shapes, timing, output ratios and prediction failures.
 
-**What the hardware model explains.** The queried 48 SMs constrain scheduling,
-but the selected kernel determines the work per SM. The new frozen wave/cache
-proposal matched the highest confirmation mean in nine of twenty rows; it did
-not predict the other eleven. In the earlier three-shape cohort, N=1536
-captures show 48 blocks for TF32/BF16/FP16 with FP32 accumulation, 96 for
-MXFP8/NVFP4, 88 for scalar FP8 and 192 for INT8. In the separate
-[fixed-algorithm TF32 control](#arithmetic-intensity-revision-2026-10-10),
-40/48/56 blocks achieved 42.65/48.25/29.26 TFLOPS, supporting a partial-wave
-penalty. Tuned comparisons in other modes also change algorithms, so that
-explanation cannot be transferred unchanged to every row.
-
-The accompanying theory uses `P = 48 × R × clock`, `F = 2MNK` and intensity
-`F/bytes`, where R depends on the exact Tensor Core arithmetic mode. GB10
-per-mode R ceilings remain unresolved. For BF16 with FP32 output at
-1024×1536×1024 in the earlier cohort, nominal intensity is 279.3 FLOPs/byte,
-versus about 72.8 per measured L2 byte. Warm
-operand reuse means a single-fetch DRAM roofline is not a performance bound
-for this setup. The [worked calculation](#theoretical-calculations-alongside-gemm-2026-10-10)
-keeps rate assumptions, cache levels and measurements distinct.
-
-The [earlier three-shape comparison](#tensor-core-only-comparison-2026-10-10)
-and [Oct 6 square comparison](#cublaslt-shape-comparison-2026-10-06) retain their
-original cohorts below; no historical trials enter the new table. Register-only
-and sparse dense-equivalent rates remain separate from dense GEMM performance.
+The frozen wave/cache model matched the highest confirmation mean in **nine of
+twenty rows**. Its failures and the [fixed-algorithm control](#arithmetic-intensity-revision-2026-10-10)
+show why core counts alone do not determine the best shape: tiling, residency,
+reduction strategy and memory traffic depend on the selected kernel.
+The [worked BF16 calculation](#theoretical-calculations-alongside-gemm-2026-10-10)
+connects those factors to measured throughput.
 
 **Remaining gaps.** The earlier 712-case sweep remains stopped. The new bounded
 output/shape follow-up does not complete the all-mode study. FP64 native matrix
@@ -124,421 +94,60 @@ pooled comparison or evidence that the new protocol has run.
 | How do those specifications relate to shape and performance? | Oct 10 fixed-algorithm FP32/TF32 controls and Nsight verify 40/48/56 blocks, one resident block per SM, a partial-wave deficit and about 39 FLOPs per L2 byte | Other modes' causal shape explanations and DRAM traffic remain incomplete; nominal arithmetic intensity alone does not predict the winner |
 | Can we propose a best shape from SM/core specifications and verify it? | Fresh bounded discovery/confirmation covers 20 arithmetic/output rows; the frozen wave/cache proposal matched the highest confirmation mean in nine rows, including one tied row. BF16/FP32 outputs are compared at matched shapes for eight families | Three rows retain leading groups or round reversals; the model fails in eleven rows. The bounded search is not a global optimum, and missing GEMM implementations remain uncovered |
 
-The dedicated [experiment plan](../experiments/gb10-gemm-shapes/plan.md) has now
-started. The [first attempt](#gb10-gemm-shapes-001-execution-2026-10-10) completed
-inventory/probes for the eligible library cohort, froze hardware-based shape
-predictions, and stopped at a numerical validation failure during the first
-measurement round. Existing results retain their original identity. Remaining
-work includes other modes' causal shape explanations and missing-mode GEMM
-coverage. The expanded sweep stopped at user direction; further large
-FP32/TF32/FP64 cases were cancelled. The numerical follow-up found passing
-configurations without changing tolerances, and the small controls below
-completed under the revised plan. The paired-output follow-up subsequently
-completed 465 discovery and 153 confirmation cases with both output formats;
-its fresh bounded results do not complete the stopped sweep.
-Register-only and sparse
-instruction probes do not fill missing complete-GEMM shape coverage.
-Completion should report best tested shapes and unresolved explanations within
-the declared bounds, not an unrestricted optimum.
+The [plan](../experiments/gb10-gemm-shapes/plan.md#execution-status-and-bounds)
+records completed, stopped and unexecuted comparisons. The bounded findings
+below do not complete the earlier 712-case sweep. Full FP32 remains a separate
+CUDA-core control; register and sparse-instruction evidence cannot fill missing
+complete-GEMM coverage.
 
 ## Implementations and measurement scope
 
-The reusable package has three implementations behind two APIs:
+The current package and experiment share public Cargo APIs. Historical runs use
+the source/binary frozen with their evidence; later extraction did not rerun or
+relabel them. The [package specification](SPEC.md) and
+[shared design](reusable-gemm-design.md) describe current capabilities.
 
-| Implementation | API | Supported arithmetic |
-| --- | --- | --- |
-| cuBLASLt | GEMM | BF16, FP8 E4M3, NVFP4, full FP32, TF32 |
-| Native Rust cuTile, optional feature | GEMM | BF16, FP8 E4M3, NVFP4, full FP32 |
-| Rust-generated PTX | Registers | BF16, FP8 E4M3, NVFP4, MXFP4, full FP32 |
+| Implementation | Workload and arithmetic scope |
+| --- | --- |
+| cuBLASLt through `gemm` | Independent A/B, compute, scaling and output choices; validated study rows include TF32, FP16, BF16, scalar/block-scaled FP8, NVFP4 and signed INT8. FP64 has separate native evidence. |
+| Optional Rust cuTile through `gemm` | Full FP32, BF16, E4M3 FP8 and NVFP4 presets |
+| Rust-generated PTX through `registers` | Repeated BF16/FP8/FP4 Tensor Core instructions, dense or 2:4 sparse; full FP32 scalar FMA |
+| Study instruction probes through `probe` | Caller-generated PTX for native-format and numerical diagnostics; not complete GEMM |
 
-Tensor register modes support dense and structured 2:4 sparse instructions;
-FP32 registers use dense scalar FMA. GEMM accumulates in FP32, with BF16 output
-except for full FP32 and TF32 modes, which use FP32 storage/output. cuBLASLt
-FP32 uses PEDANTIC compute without TF32 substitution. Register kernels reuse uniform operands;
-complete GEMM also moves matrices and scales through the memory hierarchy.
-The separate experiment harness extends its private cuBLASLt coverage to the
-input/scaling/output rows in the summary; it does not change these package APIs
-or their output defaults.
+Full FP32 and TF32 both use cuBLASLt but request different arithmetic:
+PEDANTIC FP32 uses CUDA-core FMA; FAST_TF32 uses Tensor Core multiplication
+with FP32 storage/accumulation/output. FP32 output from BF16/FP16/low-bit
+inputs likewise does not identify multiplication precision. Supporting address,
+conversion, store and reduction instructions are permitted in Tensor Core GEMM.
+See [arithmetic definitions](benchmarking.md#arithmetic-and-validation).
 
-The FP32 shape comparisons on Oct 6–7 all used the **same cuBLASLt backend and
-`CUBLAS_COMPUTE_32F_PEDANTIC` arithmetic mode**, including 3072³, 4096³ and
-the rectangular candidates. Their throughput differences cannot be attributed
-to switching between FP32 and TF32. TF32 is a separate arithmetic mode that
-cuBLASLt supports through Tensor Core execution. The Oct 8 UTC implementation
-adds `--precision tf32` / `Precision::Tf32` with explicit verification of
-TF32 Tensor Core algorithm flags; the earlier cohorts remain full FP32.
-FP32 output alone does not identify the multiplication precision. See the
-[FP32/TF32 and backend definitions](benchmarking.md#arithmetic-and-validation)
-for the distinction and recorded configuration fields. The specific bottleneck
-behind the 3072³ deficit remains unisolated.
+All GEMM ranking tables count `2*M*N*K` useful operations over CUDA-event time:
+TFLOPS for floating point, TOPS for integer arithmetic. Means use sample standard
+deviation and include round-to-round variation. Timed work includes library
+workspace/reduction operations; compilation, initialization, encoding, transfers,
+allocation, tuning, graph construction, warmup, validation and telemetry queries
+are excluded. Profiling is separate. Operands are reused without an explicit
+cache flush, so nominal matrix bytes are not measured DRAM traffic.
 
-## September TFLOPS (no profiler attached)
+Large cases check all-output finiteness and 256 CPU FP64 reference coordinates;
+small preparation cases use exhaustive references. Failed candidates are retained
+and excluded without relaxing tolerances. For the October 10 study, the
+[protocol](../experiments/gb10-gemm-shapes/protocol.md) defines inputs, limits,
+split-K search and timing once; each comparison below specifies its differences.
+Historical October 6–8 settings are summarized in the cohort table below.
 
-Values are means ± sample standard deviation. No Nsight Systems or Nsight
-Compute was attached to these measurements. The cohorts have different trial
-counts and configurations; the table is not a controlled cross-precision comparison.
+Clocks are automatic, desktop graphics may be active, and no clock/power/fan
+settings changed within these comparisons. Telemetry ranges include setup and
+idle periods, not kernel-only averages; memory-clock/power-limit readings were
+unavailable. Short sessions do not establish thermal equilibrium, sustained
+hardware peaks or independent-session variability. Throughput across different
+shapes is not identical-workload latency; arithmetic/output modes do not imply
+equal numerical accuracy. Discovery, confirmation and historical cohorts are
+reported separately, never pooled into a single ranking.
 
-| Precision | Dense register TFLOPS (no profiler attached) | cuBLASLt 4096³ TFLOPS (no profiler attached) | Measurement cohort |
-| --- | ---: | ---: | --- |
-| BF16 | 122.44 ± 0.62 | 94.93 ± 1.53 | Sep 27, 3 rounds × 5 trials |
-| FP8 E4M3 | 244.92 ± 1.31 | 190.66 ± 3.80 | Sep 27, 3 rounds × 5 trials |
-| NVFP4 | 493.47 ± 0.88 | 334.17 ± 1.44 | Sep 28, 1 session × 3 trials |
-| FP32 | 29.691 ± 0.002 | 15.79 ± 0.05 | Sep 28, 1 session × 3 trials |
+## Hardware inventory and native arithmetic
 
-All register cases use 384 blocks, 128 threads/block and 16 independent chains.
-BF16/FP8 use 700 loop iterations, 100 warmups and 100 launches/trial. Their GEMM
-runs tune up to eight candidates and use 10 warmups plus an untimed graph replay,
-then 20 GEMMs/trial. Inputs use seed 42, a 64 MiB workspace limit and 256 reference
-validation samples. Candidate tuning is excluded from measurement.
-
-The Sep 28 cases use 10 warmups and 300 launches/GEMMs per trial. NVFP4 registers
-use 700 loop iterations; FP32 uses 20,000. GEMM selects the first validated
-heuristic and uses graph timing with an extra untimed replay. The earlier FP32
-700-loop cohort measured 27.86 ± 0.33 register TFLOPS and 16.11 ± 0.12 GEMM TFLOPS
-over 15 trials; the different configurations do not establish an improvement.
-
-Longer NVFP4 register batches on Sep 27 measured **490.49 ± 2.36 dense** and
-**981.91 ± 4.80 sparse dense-equivalent TFLOPS** over three alternating rounds,
-10 trials/round and 1,000 launches/trial, with 100 warmups. BF16/FP8 sparse
-register cohorts measured **245.30 ± 1.04** and **490.57 ± 2.10** respectively
-over 15 trials. Sparse counts include implicit zeros; executed nonzero arithmetic
-is half the reported dense-equivalent count.
-
-For cuBLASLt NVFP4, an earlier longer 4096³ comparison pooled **322.72 ± 3.20**
-TFLOPS for installed cuBLASLt 13.1.1.3 and **323.97 ± 3.66** for isolated
-cuBLASLt 13.8.0.4. Each library had two five-trial runs, with 10,000 GEMMs/trial.
-It did not establish a sustained library-version win. The short-session 334.17
-result above should remain separate from these longer measurements.
-
-Native Rust cuTile measured **250.86 ± 0.66 NVFP4 TFLOPS at 4096³** in five
-100-GEMM trials, and **1.69 ± 0.01 FP32 TFLOPS at 1024³** in three tuned rounds
-of three 20-GEMM trials. Smaller FP32 tiles removed observed spills, but cuTile
-remains an initial implementation. BF16/FP8 cuTile correctness and diagnostic
-captures succeeded; there is no complete matched performance matrix for all
-three implementations.
-
-## cuBLASLt shape comparison, 2026-10-06
-
-The three tested square sizes have different winners by precision: **6144³
-for BF16, 8192³ for FP8 and NVFP4, and 4096³ for full FP32**. Every precision
-retained its shape ranking in all three rounds. Values below are means ± sample
-standard deviation across 15 trials, including variation between rounds.
-Percentage changes use this comparison's own 4096³ baseline.
-
-| Precision | 4096³ TFLOPS | 6144³ TFLOPS | 8192³ TFLOPS | Best tested shape; change from 4096³ |
-| --- | ---: | ---: | ---: | --- |
-| BF16 | 94.04 ± 1.05 | **98.24 ± 1.08** | 95.45 ± 0.41 | 6144³; +4.48% |
-| FP8 E4M3 | 178.38 ± 0.90 | 185.79 ± 0.49 | **190.12 ± 0.95** | 8192³; +6.58% |
-| NVFP4 | 325.26 ± 2.51 | 334.62 ± 1.50 | **344.09 ± 0.51** | 8192³; +5.79% |
-| Full FP32 | **15.56 ± 0.11** | 13.48 ± 0.04 | 14.95 ± 0.19 | 4096³; no larger-shape improvement |
-
-The winning larger shapes improved over 4096³ by 4.11–5.04% for BF16,
-5.69–7.18% for FP8 and 5.06–6.33% for NVFP4 across the three individual
-rounds. FP32 instead fell 13.35% at 6144³ and 3.91% at 8192³ in the pooled
-comparison. These are throughput comparisons between different workloads,
-not latency improvements for an unchanged GEMM or a proof of optimal size.
-They do not establish an improvement or regression against the September cohort.
-
-The predeclared protocol used three rounds per precision and five trials per
-shape per round. Shape order rotated as 4096/6144/8192, 6144/8192/4096 and
-8192/4096/6144; precision groups ran sequentially as BF16, FP8, NVFP4 and FP32.
-All cases used seed 42, a 64 MiB workspace limit, graph timing, 100 final
-warmup GEMMs and one additional untimed 300-GEMM graph replay, followed by
-five measured batches of 300 GEMMs. Each shape/round was independently tuned
-with up to 32 requested heuristic candidates, 10 candidate warmups, an untimed
-tuning graph replay and three 20-GEMM tuning batches. Actual returned candidate
-counts were three for BF16; six for FP8 at 4096³ and four at its larger sizes;
-six for NVFP4; and eight for FP32. All returned lists were shorter than the
-requested limit.
-
-CUDA-event time covers repeated GEMMs, including any library workspace
-operations, with useful work counted as `2*M*N*K`. Benchmark compilation,
-initialization, encoding, transfers, allocation, tuning, warmup, graph setup,
-validation and telemetry queries are outside event timing. Operands and
-allocations are reused without an explicit cache flush. Arithmetic/output
-formats are unchanged: FP32 accumulation with BF16 output for the tensor
-formats, and PEDANTIC full FP32 arithmetic/output for FP32. No profiler was
-attached. All **36 shape/round results, 180 trials and 195 candidate validation
-checks** succeeded; each validation scans all outputs for finiteness and checks
-256 outputs against CPU FP64 reference sums. Large-matrix validation is sampled.
-
-Host-side queries of the saved algorithms, using the same cuBLASLt version,
-confirmed BF16 output tile IDs of 128×208 and NVFP4 tile IDs of 128×128, both
-with split-K=1. FP8 selected 128×128 at 4096³ and either 192×176 or 128×256 at
-the larger sizes. FP32 selected 128×256, with split-K=1 at 4096³ and split-K=2
-at both larger sizes. These configuration changes do not isolate the cause of
-the performance differences. In particular, NVFP4 used 128×128 tiles yet
-8192³ outperformed 6144³: the illustrative full-wave argument is insufficient
-to identify the best size. Actual residency and scheduling waves were not
-profiled, and matching a dimension to the CUDA core count is not an optimization.
-
-Execution ran from **00:30:20 to 00:51:29 UTC on 2026-10-06**, at revision
-`6e58a5c7997cbfe56df59da7768fd3682ba910f6`, with benchmark source and dependencies
-unchanged. The device/library identity was GB10, SM12.1, 48 SMs, 24 MiB L2,
-driver 580.173.02, CUDA runtime 13.0.96, cuBLASLt 13.1.1.3 and Rust/Cargo 1.98.1.
-The release build completed before GPU measurements. Per-trial snapshots and
-1,266 approximately one-second device-wide samples recorded 33–83 °C,
-4.71–96.72 W and 208–2535 MHz SM clocks across setup and execution. These ranges
-include idle periods; they are not kernel-only average power. Memory clocks
-and power limits were unavailable. The continuous trace uses BST (UTC+01:00);
-command boundaries are UTC and benchmark telemetry uses Unix milliseconds.
-
-Clocks were automatic, desktop graphics processes were present, and host-side
-analysis helpers ran during the sweep without launching GPU kernels. No power,
-clock or fan settings were changed. This single session does not establish
-thermal equilibrium or variability across independent sessions. The raw archive
-contains exact commands, manifests, all trials, source/lockfile snapshots,
-binary hash, telemetry, independent Rust audits and decoded algorithm attributes.
-The metadata helper's initial C ABI build/type errors and their verified fixes
-are preserved in the external mixed-precision journal; no benchmark fix or GPU
-rerun was required. Evidence locations are listed below.
-
-## FP32 theoretical follow-up, 2026-10-07
-
-A CPU-only analysis derived candidate shapes; that analysis itself established
-no new GPU measurement or performance winner. Its subsequent GPU comparison is
-recorded below. Assuming the observed 128×256 output tile,
-one tile per block, split-K=1 and `r` resident blocks/SM, the nominal tile count
-is `B=ceil(M/128)*ceil(N/256)` and wave efficiency is
-`B/(48*r*ceil(B/(48*r)))`. Actual residency and block scheduling remain unknown.
-
-**4096×4608×4096** is a useful first rectangular candidate: its 576 tiles give
-full modeled waves for `r=1,2,3,4`, while retaining the baseline M and K.
-**4096×3840×4096** gives 480 tiles and full waves for `r=1,2`. For a square-only
-search at `r=1`, aligned dimensions `S=3072,6144,9216,...` have full waves;
-**3072³** was proposed as an unmeasured candidate. These conclusions depend on using the
-assumed kernel configuration, which shape selection alone cannot force through
-the current heuristic-based CLI. **4096³ remains the measured FP32 winner among
-the previously tested square sizes.**
-
-At `r=1`, the 4096³ baseline already has 96.97% modeled wave efficiency, so
-eliminating its tail would improve throughput only 3.125% if all other
-efficiencies stayed fixed. Full waves cannot explain or remove all kernel
-inefficiency. The full derivation also distinguishes ideal whole-GEMM reuse
-from reuse within a tile, accounts for the 24 MiB L2 limit, and separates
-clock-dependent FMA capacity from measured throughput. Cache behavior, K-depth,
-split-K reduction, kernel selection and clocks prevent a unique optimum from
-being inferred from CUDA core or SM counts. Calculations and assumptions are
-archived under the evidence locations below; the detailed note is FP32 RUN-0004.
-
-## FP32 candidate-shape measurements, 2026-10-07
-
-**Both rectangular candidates improved throughput over a fresh 4096³ baseline
-in all four rounds.** The highest pooled mean was 4096×4608×4096 at +2.13%,
-but its 0.11% advantage over 4096×3840×4096 does not establish a clear winner
-between the rectangles: their order reversed in the last two rounds. The
-square candidate 3072³ was slower in every round. Values are means ± sample
-standard deviation across 20 trials per shape, including between-round variation.
-
-| Shape M×N×K | Full FP32 TFLOPS | Change from this session's 4096³ | Selected output tile; split-K |
-| --- | ---: | ---: | --- |
-| 4096×4096×4096 | 15.71 ± 0.31 | baseline | 128×256; 1 |
-| 4096×4608×4096 | **16.05 ± 0.26** | **+2.13%** | 128×256; 1 |
-| 4096×3840×4096 | 16.03 ± 0.21 | +2.02% | 128×256; 1 |
-| 3072×3072×3072 | 13.62 ± 0.07 | −13.30% | 256×128; 1 |
-
-Per-round gains were 1.31–3.05% for 4096×4608×4096 and 0.84–2.78% for
-4096×3840×4096. Both rectangles retained the baseline's selected algorithm ID
-20, 128×256 tile, stage ID 26, split-K=1, custom option/swizzle 0 and zero
-workspace use. This is consistent with the conditional wave argument, but
-does not isolate scheduling from cache reuse or clocks. The 3072³ kernel
-instead selected a 256×128 tile, still with 288 nominal output tiles and
-complete waves under the one-block/SM assumption. Its lower throughput again
-shows that complete waves alone do not identify an optimum. Actual residency
-and cache traffic were not profiled.
-
-A read-only follow-up of the saved trials found that 3072³ took **4.256 ms**
-per GEMM versus **8.750 ms** for 4096³: it finishes sooner, but performs only
-42.19% as much arithmetic in 48.65% as much time. Its lower rate is therefore
-a throughput-efficiency loss, not a longer latency. At 3072³, the tuner also
-tried unsplit 128×256 in every round; its median tuning times were
-4.267/4.286/4.275/4.259 ms versus 4.238/4.253/4.273/4.253 ms for selected
-256×128. Changing tile orientation alone is not supported as a remedy.
-Mean post-trial SM-clock snapshots were higher for 3072³ (2337 MHz) than
-4096³ (2243 MHz); these are snapshots, not in-kernel clock averages, and do
-not support a simple lower-clock explanation. Shorter K (3072 versus 4096)
-can amortize per-tile setup/finalization less effectively, and changed matrix
-dimensions/leading dimensions can change cache reuse; neither contribution
-has been isolated. These CPU-only findings are preserved in FP32 RUN-0011.
-
-The predeclared protocol used four rounds of five trials per shape, rotating
-the four shapes ABCD/BCDA/CDAB/DABC in the table's order. Each shape/round
-independently tuned the eight returned candidates (32 requested). All other
-benchmark settings matched the Oct 6 FP32 protocol: PEDANTIC full FP32 output
-and arithmetic, seed 42, 64 MiB workspace limit, graph timing, 10 candidate
-warmups, an untimed tuning graph replay and three 20-GEMM tuning trials,
-then 100 final warmups, an untimed 300-GEMM graph replay and five measured
-300-GEMM batches. CUDA-event throughput counts `2*M*N*K`; setup, tuning,
-warmup, validation and telemetry remain outside timing. Operands/allocations
-were reused without a cache flush. All **16 shape/round results, 80 trials and
-128 candidate validations** passed, including all-output finiteness scans and
-256 CPU FP64 reference samples per validation. No benchmark source or
-dependency changes were required; no tests were added.
-
-Execution ran **22:13:15–22:19:08 UTC on 2026-10-07** at revision
-`6e58a5c7997cbfe56df59da7768fd3682ba910f6`, on the same GB10, driver 580.173.02,
-CUDA runtime 13.0.96, cuBLASLt 13.1.1.3 and Rust/Cargo 1.98.1 environment.
-Compilation finished before GPU measurements. Per-trial snapshots and 353
-approximately one-second UTC telemetry samples recorded 35–83 °C, 0–96%
-utilization, 4.79–97.51 W and 208–2489 MHz SM clocks across setup/execution;
-memory clocks and power limits were unavailable. These include idle/setup
-periods, not kernel-only average power. Automatic clocks and desktop graphics
-remained active; no power, clock or fan settings changed. The baseline's round
-means varied from 15.46 to 16.22 TFLOPS, so this session neither establishes
-thermal equilibrium nor ranks the rectangles across independent sessions.
-Different workloads are being compared for throughput, not identical-workload
-latency. The prior 4096³ result is not pooled into this cohort.
-
-The sandbox's initial `nvidia-smi` discovery failure was resolved by host GPU
-access and recorded in FP32 RUN-0005. All four benchmark commands and the Rust
-result/algorithm audits succeeded without retry. Exact commands, build logs,
-source/lockfiles, environment, raw results and telemetry are in the external
-archive below; FP32 RUN-0006–RUN-0009 record the rounds and RUN-0010 the analysis.
-
-## Full FP32 versus TF32 shape measurements, 2026-10-08 UTC
-
-`--precision tf32` now requests cuBLASLt `CUBLAS_COMPUTE_32F_FAST_TF32` with
-FP32 input/output storage and FP32 accumulation. Full FP32 remains PEDANTIC.
-Both modes generate exactly the same original FP32 inputs for a matching
-shape/seed, without host rounding. TF32 candidates must advertise Tensor Core
-arithmetic, TF32 inputs and FP32 accumulation; other candidates are recorded
-and excluded. The selected flags were `0x40202` for TF32 and `0x80201` for
-full FP32: respectively HMMA/TF32-input/FP32-accumulator and
-FMA/FP32-input/FP32-accumulator. These are library algorithm descriptors;
-no profiler was attached to these measurements. See the
-[implemented mode and validation details](benchmarking.md#arithmetic-and-validation).
-
-Across the bounded search of **17 distinct TF32 shapes**, the best tested
-repeated-GEMM shapes were **1536×1024×1024 and 1024×1536×1024**, both near
-48 TFLOPS and about 3× their matched full-FP32 rates. Their difference is
-smaller than the observed variation; neither is a demonstrated unique optimum.
-The smaller-shape follow-up below has separate timing settings and is not pooled
-with the larger-shape results.
-
-The larger-shape comparison used **three rounds with five trials per
-shape/mode/round**, each trial timing 100 GEMMs. The table reports the mean
-and sample standard deviation over all 15 trials. Mode order alternated within
-pairs and shape order rotated between rounds. Rates use useful `2*M*N*K`
-FLOPs per GEMM and CUDA-event elapsed time. Each pair has matched dimensions,
-input values, seed 42, graph timing and warmup; different shapes compare
-throughput on different workloads. The 12288³ extension ran TF32 only.
-
-| Shape, M×N×K | Full FP32 TFLOPS | TF32 TFLOPS | TF32 / FP32 |
-| --- | ---: | ---: | ---: |
-| 3072³ | 13.66 ± 0.30 | 42.16 ± 0.92 | 3.09× |
-| 4096³ | 15.69 ± 0.39 | 40.52 ± 0.34 | 2.58× |
-| 4096×3840×4096 | **16.03 ± 0.34** | 41.32 ± 0.48 | 2.58× |
-| 4096×4608×4096 | 16.02 ± 0.24 | 42.22 ± 0.78 | 2.64× |
-| 6144³ | 13.46 ± 0.06 | 42.85 ± 1.22 | 3.18× |
-| 8192³ | 14.97 ± 0.09 | 41.58 ± 0.67 | 2.78× |
-| 12288³ | Not measured | **43.33 ± 0.14** | — |
-
-12288³ had the highest TF32 average in this cohort, but did not win every
-round: 3072³ led round 1 and 6144³ led round 3. The predeclared condition for
-extending to 16384³ was a 12288³ win in all three rounds, so that extension
-was not run. The two FP32 rectangles are effectively tied at this variability.
-TF32 gains of 2.58–3.18× are matched-shape ratios of means, not an assertion
-that the arithmetic has equivalent accuracy.
-
-All cases requested 32 heuristic candidates with a 64 MiB workspace cap and
-tuned the returned candidates. Candidate timing followed 10 warmup GEMMs
-and an untimed graph replay, then three batches of 20 GEMMs. Final timing
-followed 100 warmup GEMMs and one untimed replay of the measurement graph.
-Compilation, initialization, allocation, transfers, tuning, graph construction,
-validation and telemetry were outside the CUDA-event timing window. Operands
-and allocations were reused with no L2 flush. Clocks were automatic and
-desktop graphics remained active; no clock, power or fan setting changed.
-
-The selected TF32 kernels used split-K 1. Their tile descriptors varied between
-128×128, 128×256 and 256×128. Full FP32 used split-K 1 on the smaller members
-of this cohort and split-K 2 at 6144³ and 8192³. This directly establishes
-different library algorithm choices; it does not establish the cause of each
-timing difference. Matching a dimension to the CUDA-core count still does not
-identify the best shape.
-
-The larger cohort ran **23:02:31–23:27:00 UTC**, at revision
-`6e58a5c7997cbfe56df59da7768fd3682ba910f6` plus the archived implementation
-patch/source snapshot. The device was GB10, SM12.1, 48 SMs, 24 MiB L2,
-driver 580.173.02, CUDA runtime 13.0.96, cuBLASLt 13.1.1.3, Rust/Cargo 1.98.1.
-Its 1,466 approximately one-second telemetry samples spanned 35–85 °C,
-0–96% utilization, 4.95–96.79 W and 208–2502 MHz SM clocks, including idle
-and setup periods. Memory clocks and power limits were unavailable.
-
-### Smaller-shape follow-up
-
-Because the large-shape results plateaued near 40–43 TFLOPS, a separately
-declared follow-up compared eleven smaller shapes in both modes. It retained
-three rounds and five trials per round, but increased each measured graph to
-**1000 GEMMs** to lengthen the small cases' timing windows. All other numerical,
-tuning and warmup settings above were retained; shape order rotated by four
-positions per round and mode order alternated. Each entry again reports the
-mean ± sample standard deviation of 15 trials.
-
-| Shape, M×N×K | Full FP32 TFLOPS | TF32 TFLOPS | TF32 / FP32 |
-| --- | ---: | ---: | ---: |
-| 768³ | 12.17 ± 0.23 | 35.88 ± 0.36 | 2.95× |
-| 1024³ | 13.97 ± 0.17 | 35.22 ± 0.38 | 2.52× |
-| 1152³ | 12.62 ± 0.23 | 42.32 ± 0.78 | 3.35× |
-| 1280³ | 11.73 ± 0.15 | 33.97 ± 0.36 | 2.90× |
-| 1536³ | 13.19 ± 0.12 | 43.01 ± 0.60 | 3.26× |
-| 2048³ | 14.33 ± 0.20 | 34.83 ± 0.55 | 2.43× |
-| 2304³ | 13.10 ± 0.05 | 36.67 ± 0.35 | 2.80× |
-| 3072³ | 13.56 ± 0.04 | 42.77 ± 0.58 | 3.16× |
-| 1024×1536×1024 | 16.03 ± 0.06 | **47.86 ± 0.81** | 2.98× |
-| 1536×1024×1024 | **16.05 ± 0.04** | **47.95 ± 0.65** | 2.99× |
-| 1536×1536×1024 | 14.59 ± 0.05 | 43.40 ± 0.55 | 2.97× |
-
-1536×1024×1024 had the highest TF32 mean, winning rounds 1 and 2; the swapped
-M/N shape won round 3. The 0.10 TFLOPS difference between their overall means
-does not support preferring one reliably. Both selected a 128×256 tile and
-split-K 1 in all rounds. Each has 48 output tiles at that tile size and a
-16 MiB combined A+B+D footprint, below the device's 24 MiB L2 capacity.
-That is consistent with the cache/tile-wave motivation, but cache residency,
-occupancy and the exact performance bottleneck were not profiled. These are
-**warm repeated-GEMM rates**, not measurements of streaming matrices from DRAM.
-No global optimum or stable ranking across independent sessions is established.
-
-This follow-up ran **23:30:22–23:36:00 UTC** with the same benchmark binary.
-Its 338 device-wide telemetry samples recorded 44–83 °C, 0–96% utilization,
-5.11–99.72 W and 208–2535 MHz SM clocks, including setup/idle periods;
-memory clocks and power limits remained unavailable. The two cohorts cover
-17 distinct TF32 shapes and 16 full-FP32 shapes, with **105 performance results
-and 525 measured trials**. All 789 returned performance candidates and all
-105 selected post-measurement results passed numerical validation; no TF32
-fallback candidates were returned. Timing/FLOP arithmetic, matching settings,
-three rounds per shape/mode, compute modes, flags and the common binary hash
-passed the saved Rust audit.
-
-TF32 post-measurement relative RMSE ranged from **2.37e-4 to 2.89e-4**
-(about 0.024–0.029%) against original FP32 inputs, versus **3.17e-7 to 1.17e-6**
-for full FP32. These are 256 sampled reference outputs per performance case,
-plus a finiteness check of every output; they are not universal error bounds.
-Eight small FP32/TF32 correctness cases also checked every output in graph and
-stream timing. Six additional BF16/FP8/NVFP4 results passed complete-output
-checks. Two BF16 algorithm-23 candidates failed the existing error threshold
-and were excluded before selection; the selected alternatives passed. Their
-diagnostics are retained, and no tolerance was relaxed. The expected cuTile
-TF32 rejection was also checked.
-
-The release build, optional cuTile all-target check and formatting checks passed.
-All GPU comparison commands completed successfully. The large driver then
-exited 101 in its host audit because it treated `round-*.log` files as result
-directories. An entry-type check fixed the helper; the recovered audit passed
-without rerunning GPU measurements. TF32 RUN-0006/RUN-0007 preserve the failed
-attempt and resolution. Exact commands, dependencies, source patches, timing
-boundaries, validations and telemetry are retained in the archives below;
-the performance tables do not include the short correctness-check timings.
-
-## GB10-GEMM-SHAPES-001 execution, 2026-10-10
-
-The experiment-only Rust harness under
-[`experiments/gb10-gemm-shapes/`](../experiments/gb10-gemm-shapes/README.md)
-started the hardware-to-shape study. Package APIs and defaults are unchanged.
-The [capability registry](../experiments/gb10-gemm-shapes/capabilities.json)
-keeps native support, library exposure, validated GEMM and unimplemented modes
-separate. The all-mode scope is not complete.
-
-The device query reconfirmed 48 SMs, CC 12.1 and 24 MiB L2, and reported
+The October 10 device query reconfirmed 48 SMs, CC 12.1 and 24 MiB L2, and reported
 1,536 resident threads, 24 blocks, 65,536 registers and 100 KiB shared memory
 per SM; opt-in shared memory per block was 99 KiB. These GB10 values should
 take precedence over generic resource assumptions for other Blackwell chips.
@@ -555,6 +164,8 @@ measurement. This count alone supplies neither per-format instruction
 throughput nor an optimal GEMM shape; scheduling assumptions still concern
 the 48 SMs and the selected kernel's tiles and residency.
 
+The [capability registry](../experiments/gb10-gemm-shapes/capabilities.json) distinguishes
+native support, library exposure, validated GEMM and missing implementations.
 The cuBLASLt inventory made 526 descriptor/shape checks (263 configurations
 at two shapes); 64 returned candidates. Four exhaustive small-matrix checks
 passed for each of 14 selected rows. The frozen measurement binary repeated
@@ -575,363 +186,20 @@ Core counter remains zero. Native FP64 matrix execution is confirmed for this
 captured kernel; the specific FP64 counter is required. Each native-path
 capture tests one selected kernel, not every algorithm for that arithmetic mode.
 
-[Predictions](../experiments/gb10-gemm-shapes/predictions.json) were frozen
-before new performance tuning. The conditional model assumes aligned tiles,
-one resident block per SM, split-K=1, full waves across 48 SMs and an encoded
-working set within approximately 75% of L2. It proposes 1536³ for BF16/FP16;
-1024×1536×4096 and its M/N swap for FP8/MXFP8/NVFP4/INT8; and 1536×1024×1024
-and its M/N swap for TF32/full FP32. Prior FP32/TF32 findings informed their
-controls. These are hypotheses; none is a newly verified winner.
-
-The planned discovery sweep had 858 cases / 4,290 trials. The attempt ran
-from **11:15:29 to 11:19:38 UTC**, including its fresh correctness pass, and
-completed **64 performance cases / 320 trials**, all in round 1. Every
-completed case passed its post-measurement check; 322 candidate validations
-in those cases passed. The next case, **FP16 inputs with FP32 accumulation
-and output at 6144³**, rejected all three returned candidates during numerical
-validation, before performance timing. The runner stopped with exit 1.
-
-All three rejected candidates used split-K=1, produced finite outputs and
-reported the same relative RMSE, **7.1798e-6**, below its 1e-5 limit. Their
-maximum normalized per-output error was **1.25039**, above the acceptance
-limit of 1.0. This check divides absolute error by
-`1e-5*abs(reference) + 5e-6*reference_RMS`. No tolerance was relaxed, and no
-retry was used to select a passing performance result. The precise accumulation
-rounding sequence remains unresolved; the follow-up below isolates reduction
-length as a factor. [NVIDIA's MMA semantics](https://docs.nvidia.com/cuda/archive/13.0.2/parallel-thread-execution/index.html#warp-level-matrix-instructions-mma)
-leave accumulation order, rounding and subnormal handling unspecified; that
-prevents treating this discrepancy alone as proof
-of a library bug or silently accepting it as harmless rounding.
-
-There is **no complete ranking, prediction confirmation or new best shape**
-from this stopped attempt. The saved Rust audit verified the ordered prefix,
-five trials per completed case, timing settings, numerical acceptance,
-`2MNK`/time arithmetic and stopping at the first failed case. The 218 continuous
-telemetry samples spanned 37–75 °C, 0–96% utilization, 13.18–95.51 W and
-2132–2554 MHz SM clocks, including setup/idle gaps. Memory-clock and power-limit
-readings were unavailable. Automatic clocks and desktop graphics remained;
-no power, clock or fan settings changed. Profiler runs were separate from
-performance timing. That stopped attempt did not reach confirmation or
-large-shape diagnostic profiling; the follow-up below preserves it as a
-separate failed cohort.
-
-The environment retained driver 580.173.02, CUDA runtime 13.0.96, cuBLASLt
-13.1.1.3 and Rust/Cargo 1.98.1. Revision `6ad81f142dfb966163277839cf7f030e5ff9075a`
-plus the archived source tar/diff identifies the experiment harness; the sweep
-archive also preserves its binary/hash, lockfiles, frozen protocol/predictions,
-ordered commands, per-case boundaries, failed validations and telemetry.
-Two initial Rust compilation errors (platform `c_char` signedness and closure
-error-type inference) were corrected before GPU validation and are retained
-with the successful rebuild logs. Evidence is under
-`/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/`:
-
-- `runs/2026-10-10T11-04-00Z-inventory/`: device, library probes and build diagnostics.
-- `runs/2026-10-10T11-07-57Z-correctness/`: initial exhaustive correctness checks.
-- `runs/2026-10-10T11-10-00Z-native-probes/`: native-path counters and FP64 disassembly.
-- `runs/2026-10-10T11-15-29Z-shape-sweep/`: frozen source/binary, repeated correctness,
-  partial performance results, failure and `partial-audit.json`.
-- `journals/dgx-spark/mixed/`: append-only preparation and failure records.
-
-### Numerical follow-up and revised search
-
-The follow-up exercised 411 compatible configurations at eight shapes, with
-three untimed replays each (**1,233 numerical launches**). Inputs, reference
-coordinates and tolerances were unchanged. Compensated FP64 summation exactly
-agreed with the original reference on every sampled output. The original
-6144³ FP16 algorithms reproduced their failure on all three replays. A
-PEDANTIC FP32 GPU control on exactly decoded FP16 operands passed, as did
-nine FP16 split-K variants. For the same cuBLASLt algorithm 21:
-
-| Split-K | Relative RMSE | Maximum normalized error | Original criterion |
-| ---: | ---: | ---: | --- |
-| 1 | 7.1798e-6 | 1.25039 | Fail |
-| 2 | 3.4038e-6 | 0.66137 | Pass |
-| 4 | 1.7672e-6 | 0.64057 | Pass |
-| 8 | 9.5738e-7 | 0.18560 | Pass |
-
-Separate Nsight captures show the same `HMMA.16816.F32` kernel and the same
-113,246,208 Tensor Core instructions at split-K 1/2/8, with grids
-(192,6,1)/(192,6,2)/(192,6,8), respectively. This controlled change supports
-accumulation-length sensitivity and verifies a Tensor Core remedy under the
-original acceptance rule. It is not evidence of the exact hardware rounding
-sequence, nor a declaration that the original kernel violates its arithmetic
-contract. Shorter CPU FP32 partial sums also reduced error.
-
-A subsequent BF16/FP32-output preflight at 6144³ found the analogous failure
-(relative RMSE 6.1057e-6, normalized error 1.04089) and stopped before timing.
-The next fresh cohort expands every floating row's original heuristics with
-legal split-K 2/4/8 in-place reductions within the existing 64 MiB workspace
-cap. INT8 retains its original search. All **56 exhaustive small checks and
-39 sampled large/rectangular checks passed** before that cohort's timing.
-No tolerance changed, and no stopped-prefix results are pooled into it.
-
-Follow-up evidence under the same external experiment root:
-
-- `runs/2026-10-10T11-40-10Z-numerical-followup/`: reference summaries,
-  individual sampled outputs, three-replay validations and offline analysis.
-- `runs/2026-10-10T11-41-46Z-numerical-profiles/`: four Nsight captures,
-  decoded counters and SASS for FP16 split-K and FP64 DMMA.
-- `runs/2026-10-10T11-43-30Z-expanded-fp16-sweep/`: successful small checks and
-  preserved BF16 preflight failure, with no throughput measurements.
-- `runs/2026-10-10T11-44-53Z-expanded-float-sweep/`: fresh source/binary,
-  original predictions, successful small/large preflight and user-stopped sweep.
-
-### Arithmetic-intensity revision, 2026-10-10
-
-The user excluded further large full-FP32, TF32 and FP64 cases and requested
-compute/data-movement theory to guide selection. The expanded sweep stopped
-at 13:56 UTC after **712 completed child results / 3,560 trials**. All 12 Tensor
-Core rows have two rounds at all 22 shapes; 184 of the 264 mode/shape groups
-have a third round. The full FP32 phase never started. These are descriptive
-observations from an incomplete cohort, without its planned confirmation.
-The last FP16 child finished while its scheduler was suspended: child status,
-result and OS exit status were preserved; only 711 parent exit records exist.
-The dependent large-case queues were cancelled before GPU execution.
-
-The revised model uses `I = 2MNK / bytes` and the conditional roofline
-`min(compute FLOP/s, bandwidth bytes/s × I)`. At an assumed 2.4 GHz, 6,144 CUDA
-cores with one FP32 FMA per core per cycle give 29.4912 TFLOPS. With the
-[published 273 GB/s memory bandwidth](https://docs.nvidia.com/dgx/dgx-spark/hardware.html),
-the ridge is about **108 FLOPs/byte**. For FP32 storage/output and beta=0,
-the optimistic single-read/write model gives `I = S/6` for S³; 1024³ already
-gives 170.7 FLOPs/byte. This does not predict that 1024³ reaches the compute
-ceiling: kernel tiling, reuse, residency and instruction overhead remain.
-It removes the justification for increasing size solely to raise this nominal
-intensity. Tensor modes need separate compute-rate assumptions.
-
-Actual L2 requests can exceed the compulsory byte count because output tiles
-reload inputs. Conversely, warm operand reuse can avoid DRAM transfers across
-GEMMs. The current measurements do not flush cache, so the compulsory-DRAM
-estimate is not a warm-cache performance bound. L2 capacity is 24 MiB;
-supported Nsight L2 bytes/hit-rate counters are used separately from the
-unavailable DRAM traffic counters. See the
-[revised specification](../experiments/gb10-gemm-shapes/spec.md#hardware-based-shape-proposal)
-and [bounded control plan](../experiments/gb10-gemm-shapes/plan.md#bounded-rooflinewave-control-declared-before-execution).
-
-The resulting bounded comparison completed **24 cases / 120 trials** with
-unchanged correctness limits. Values below are mean ± sample standard deviation
-across three rounds of five trials. All dimensions are at most 2048; the same
-100-warmup, 1000-GEMM graph timing applies throughout. Rates count 2MNK useful
-operations and exclude tuning, encoding, transfers and validation.
-
-| M×N×K | Nominal FLOPs/byte | Full FP32 TFLOPS | TF32 TFLOPS |
-| --- | ---: | ---: | ---: |
-| 1024×1280×1024 | 182.9 | 13.84 ± 0.38 | 42.39 ± 0.53 |
-| 1024×1536×1024 | 192.0 | **16.20 ± 0.11** | **48.63 ± 0.71** |
-| 1024×1792×1024 | 199.1 | 13.09 ± 0.14 | 36.09 ± 0.46 |
-| 2048³ | 341.3 | 14.12 ± 0.17 | 36.37 ± 0.75 |
-
-The middle rectangle led each mode in all three rounds, reproducing earlier
-small-shape findings. It is best among these four shapes, not a global optimum
-or confirmation of the stopped all-mode sweep. The increased nominal intensity
-at N=1792 and 2048³ did not increase throughput. Selected descriptors varied
-across rounds; eight round-1 Nsight captures describe those saved choices.
-At N=1792, full FP32 selected split-K=3, while TF32 selected a smaller output
-tile. Thus the tuned comparison combines shape and algorithm effects.
-
-A follow-up held each mode's round-1 middle-rectangle descriptor fixed across
-the three rectangles: **18 cases / 90 trials**, three rounds of five, no
-retuning. All compatibility and numerical checks passed. Six separate captures
-confirmed 128×256 output tiles, split-K=1, 256 threads/block and a one-block-per-SM
-resource limit from registers and shared memory. The actual grids contained
-40, 48 and 56 blocks across the queried 48 SMs.
-
-| Output blocks | Conditional wave efficiency | Fixed full FP32 TFLOPS | Fixed TF32 TFLOPS |
-| ---: | ---: | ---: | ---: |
-| 40 | 83.3% | 14.05 ± 0.13 | 42.65 ± 0.23 |
-| 48 | 100% | **16.19 ± 0.18** | **48.25 ± 0.48** |
-| 56 | 58.3% | 10.10 ± 0.03 | 29.26 ± 0.23 |
-
-The 56-block case achieved 62.4% of the middle FP32 rate and 60.6% of its TF32
-rate, near the conditional 58.3% wave estimate. This supports a partial-wave
-penalty under these fixed kernels. The model is approximate: scheduling,
-clocks and cache behavior also affect timing. Library retuning partly recovers
-the deficit, so the fixed-algorithm results must not replace the tuned ranking.
-
-Nsight measured roughly 68–69, 82 and 96 MB of L2 requests per GEMM for the
-fixed rectangles, yielding **about 39 FLOPs per L2 byte for all three**—far
-below their 183–199 nominal compulsory intensities. This closely matches the
-128×256 tiled-load model, about 39.38 FLOPs/byte. Their L2 hit rates were
-97.65–99.77%. The profiled 2048³ controls requested about 420 MB per GEMM and
-had 81.79–82.64% L2 hit rates. These support the roles of repeated tile loads
-and cache footprint; they do not directly measure DRAM bytes or establish
-a sustainable L2 bandwidth ceiling. Profile durations remain diagnostic and
-are excluded from the tables above. Full FP32 captures had zero Tensor Core
-instructions; TF32 captures used `HMMA.1688` Tensor Core kernels.
-
-Automatic clocks remained enabled; sampled SM clocks included idle 208 MHz
-and reached 2509 MHz in the tuned run, 2450 MHz in the fixed run. Temperatures
-were 45–79°C and 47–70°C respectively. Power and utilization were collected;
-memory-clock and power-limit readings were unavailable. Neither the assumed
-2.4 GHz model nor the measurements imply locked clocks.
-
-Evidence under the external experiment root:
-
-- `runs/2026-10-10T13-58-25Z-small-roofline-control/`: frozen theory/jobs,
-  source/binary, stopped-prefix audit, 120 trials, eight captures and joined analysis.
-- `runs/2026-10-10T14-01-30Z-small-fixed-wave-control/`: fixed-descriptor
-  hypothesis/jobs, 90 trials, six captures and joined analysis.
-
-### Tensor Core-only comparison, 2026-10-10
-
-The user's clarified setup compares only modes whose GEMM multiply-accumulate
-uses Tensor Cores. Full FP32 PEDANTIC is excluded; its earlier tables above
-are separate CUDA-core diagnostic controls. TF32 remains eligible with FP32
-storage. FP32 accumulation/output in a BF16, FP16 or low-bit row does **not**
-mean its multiplication ran on CUDA cores. Ordinary addressing, conversions,
-output stores and reductions can coexist with Tensor Core matrix arithmetic.
-This scope does not require proving utilization of every physical Tensor Core.
-
-The bounded common setup completed **108 cases / 540 trials**, all passing the
-unchanged numerical checks: 12 modes × three shapes × three rounds × five
-trials. All use cuBLASLt, M=K=1024, N=1280/1536/1792, deterministic inputs
-(the shared floating source or bounded integers), beta=0, 64 MiB workspace,
-100 warmups, an untimed graph replay
-and 1000 GEMMs per trial. Tuning, encoding and validation are outside timing;
-no historical trials are pooled. Mode and shape order rotate between rounds.
-The runner rejects unapproved modes or a changed queue before GPU work; a
-deliberately inserted full-FP32 compute mode was rejected in an offline check.
-
-Mean ± sample standard deviation over 15 trials, counting 2MNK useful
-operations. Floating rows use **TFLOPS**; the INT8 row uses **TOPS**. FP32
-accumulation/output is used except where the row explicitly says otherwise.
-Quantization and accumulator precision differ; these are throughput comparisons,
-not equivalent-accuracy claims.
-
-| Tensor Core arithmetic | N=1280 | N=1536 | N=1792 |
-| --- | ---: | ---: | ---: |
-| TF32 | 42.03 ± 0.26 | 49.16 ± 0.81 | 36.64 ± 0.74 |
-| BF16 | 77.97 ± 1.06 | 89.18 ± 0.66 | 68.68 ± 0.57 |
-| FP16, FP32 accumulation/output | 76.34 ± 1.90 | 88.18 ± 1.49 | 68.08 ± 1.00 |
-| FP16, native FP16 accumulation/output | 78.48 ± 0.61 | 91.52 ± 0.91 | 72.05 ± 0.64 |
-| FP8 E4M3×E4M3, scalar scales | 106.00 ± 5.41 | 105.69 ± 7.10 | 89.75 ± 3.89 |
-| FP8 E4M3×E5M2, scalar scales | 109.32 ± 2.15 | 107.99 ± 7.46 | 93.39 ± 6.15 |
-| FP8 E5M2×E4M3, scalar scales | 104.59 ± 4.87 | 106.16 ± 7.17 | 92.41 ± 1.98 |
-| MXFP8 E4M3×E4M3 | 119.68 ± 1.27 | 134.98 ± 1.26 | 117.18 ± 1.23 |
-| MXFP8 E4M3×E5M2 | 119.86 ± 0.91 | 134.38 ± 1.69 | 114.76 ± 2.45 |
-| MXFP8 E5M2×E4M3 | 119.70 ± 1.14 | 134.92 ± 1.83 | 117.08 ± 1.37 |
-| NVFP4 E2M1×E2M1 | 182.92 ± 2.05 | 202.93 ± 2.80 | 186.05 ± 1.87 |
-| Signed INT8, INT32 accumulation/output, TOPS | 101.73 ± 1.25 | 110.14 ± 1.17 | 108.64 ± 0.98 |
-
-The predeclared conditional wave model predicted N=1536. It led TF32, BF16,
-both FP16 rows, all three MXFP8 rows and NVFP4 in every round. Scalar FP8
-has a leading pair N=1280/1536: their means differ by less than 2% and the
-order reverses between rounds. INT8's N=1536/1792 means also differ by less
-than 2%, so retain both as a local leading group. This applies the experiment's
-practical tie rule descriptively; it is not the cancelled discovery/confirmation
-procedure or a statistical confidence interval. Selected algorithms vary, so
-these tuned results alone do not isolate scheduling-wave effects.
-
-All **102 distinct (mode, shape, opaque descriptor) variants** selected during
-timing were replayed separately in Nsight, three single-GEMM launches each.
-Every replay passed validation and recorded positive Tensor Core instructions;
-the audit matched every timed variant to its capture. These are 102 saved
-configurations, not necessarily 102 different kernel implementations. Supporting
-FMA instructions and reduction kernels are permitted; **zero full-FP32 cases**
-entered this cohort. Profiler durations are excluded from the throughput table.
-
-At N=1536, the actual grids contained 48 blocks for TF32, BF16 and FP16/FP32;
-96 for MXFP8 and NVFP4; 88 for scalar FP8; and 192 for INT8. All these examples
-had a one-block-per-SM shared-memory limit. Scalar FP8 selected a kernel named
-`128x144x128`, outside the predeclared 128×128/128×256 tile assumptions. Thus
-the same 48 SMs do not imply the same scheduling waves or best shape for every
-Tensor Core datatype. The saved traffic analysis also distinguishes compulsory
-bytes from actual L2 requests: at the middle shape BF16 has about 279 nominal
-FLOPs/byte versus 72.8 per measured L2 byte. Nominal intensity is not a measured
-memory-traffic bound for this warm repeated workload.
-
-The 128 measurement-period telemetry samples span 35–65°C, 4.92–82.06 W,
-0–96% utilization and 214–2554 MHz SM clocks, including idle periods. Automatic
-clocks remained enabled; memory-clock and power-limit readings were unavailable.
-No new build, execution or numerical failure occurred during the measured
-cohort or its profiler replays. Preparation failures and their fixes are
-preserved in the external journal.
-
-This is a local three-shape comparison, not a new global-optimum search or
-complete coverage of every supported mode. Native FP64's different timing
-companion remains unexecuted; FP6, additional FP4/MX and integer pairs and
-sparse GEMM still have complete-GEMM implementation or coverage gaps. The
-earlier 712-case sweep already contained only Tensor Core rows, but remains
-incomplete and separate from this batch.
-
-Evidence: external experiment directory
-`runs/2026-10-10T20-40-39Z-tensor-only-comparison/` contains the frozen setup,
-conditional predictions, source/binary hashes, exact driver, 108 validated
-results, per-round rankings, 102 captures, `tensor-audit.json` and
-`traffic-audit.json`. Mixed-precision journals RUN-0012/RUN-0013 record
-preparation and execution. The versioned
-[plan](../experiments/gb10-gemm-shapes/plan.md#current-comparison-setup-tensor-core-gemm-only)
-and [harness](../experiments/gb10-gemm-shapes/harness/README.md) define the guarded
-comparison and separate native-path profiling.
-
-### Theoretical calculations alongside GEMM, 2026-10-10
-
-The experiment now has a versioned
-[theory model](../experiments/gb10-gemm-shapes/theory-model.json) and an offline
-`tensor-theory` analyzer. Future `tensor-plan` output freezes calculations for
-every candidate alongside its assumptions. Applying the analyzer to the
-completed Tensor Core-only cohort covered all **36 mode/shape groups and
-540 existing trials**, with no GPU rerun. Original predictions and raw evidence
-were preserved; this is retrospective interpretation of those measurements.
-
-The Tensor Core compute formula is `P = 48 * R * f`, where `R` is operations
-per cycle per SM for the exact arithmetic/accumulator mode and `f` is SM clock
-in Hz. The separate CUDA-core context is `6144 * 2 * f`; at an assumed 2.4 GHz
-it is 29.4912 TFLOPS and does not supply the Tensor Core ceiling. The analyzer
-also calculates 2MNK work, encoded bytes, arithmetic intensity, nominal L2
-capacity ratio, tile/padding/wave factors, ideal compute time, and a conditional
-single-fetch memory roofline. It joins the saved-algorithm L2 evidence separately.
-
-No GB10 per-mode `R` ceiling is established by this addition. Default per-mode
-capacities remain unresolved; sensitivity scenarios are explicitly assumptions,
-not precision-specific hardware specifications. At 48 SMs and an assumed
-2.4 GHz, the scenarios are:
-
-| Assumed dense operations/cycle/SM | Conditional teraops/s |
-| ---: | ---: |
-| 256 | 29.4912 |
-| 512 | 58.9824 |
-| 1024 | 117.9648 |
-| 2048 | 235.9296 |
-| 4096 | 471.8592 |
-
-For a worked BF16 example at **1024×1536×1024**, useful work is
-3,221,225,472 operations, nominal encoded storage including scalar descriptors
-is 11,534,344 bytes, and intensity is **279.2725 FLOPs/byte**. Choosing the
-illustrative R=1024 scenario gives 117.9648 TFLOPS, 27.3067 µs ideal compute
-time and a memory ridge of 432.1055 FLOPs/byte at the advertised 273 GB/s.
-The 128×256, one-block-per-SM model gives 48 blocks and one full wave;
-128×128 gives 96 blocks and two full waves. Both are conditional tile models.
-
-Measured BF16 throughput was **89.18 ± 0.66 TFLOPS**, about 75.6% of that
-assumed compute rate, not a measured hardware-utilization percentage. The
-nominal single-fetch DRAM scenario gives only 76.24 TFLOPS, below measurement,
-because it is not an upper bound on the warm repeated-operand workload.
-Separate Nsight evidence gives about 72.8 operations per L2 byte; sustainable
-L2 bandwidth remains unmeasured, so no L2 roofline is asserted.
-
-The release build, offline analysis, future-plan generation and explicit-rate
-override checks passed. Invalid zero bandwidth was rejected before output.
-Evidence is archived under
-`runs/2026-10-10T20-58-07Z-tensor-theory-analysis/`, with the model, source/binary
-hashes, exact driver, original user-provided note, per-group `theory.json`,
-prepared future plan and verification records. Journal RUN-0014 records this
-analysis; no new throughput or hardware-peak measurement is claimed.
+## Shape comparisons
 
 ### Paired BF16/FP32 outputs and shape confirmation, 2026-10-10
 
 This follow-up addresses the output-format gap in the earlier summary: its
 common-shape rows used FP32 output, whereas the Oct 6 square results used
 BF16 output. The new cohort measures both outputs with matched inputs,
-accumulation, scaling, shape and timing rules. It is part of
-`GB10-GEMM-SHAPES-001`; historical rates remain separate.
+accumulation, scaling, shape and timing rules. It uses fresh trials within the study.
 
 **Coverage and preparation.** The harness probed 22 arithmetic/output rows at
 two shapes each. Twenty rows passed four exhaustive small correctness cases
 each and a separate native Tensor Core capture: eight BF16/FP32-output pairs,
 TF32/FP32 output, FP16/FP32 accumulation/output, native FP16 accumulation/output
 and signed INT8/INT32 output. All eight output pairs accumulate in FP32.
-FP32 output is storage precision, not full-FP32 multiplication.
 
 The first preparation stopped before performance timing. It had completed
 72 small correctness cases when TF32/BF16-output execution rejected all 22
@@ -955,21 +223,15 @@ their own top two plus prediction. Its **51 groups, 153 cases and 765 trials**
 are fresh measurements with fresh tuning; they are not pooled with discovery.
 All performance cases passed validation. The top summary reports confirmation
 means and retains all shapes within 2% of the highest mean plus any round
-winners. No unrestricted best-shape or equal-accuracy claim follows.
+winners.
 
-Both phases use three rounds of five trials, deterministic signed source
-inputs for floating rows and bounded [-7,7] integers, alpha=1/beta=0,
-64 MiB workspace, 32 requested library heuristics and the existing legal
-split-K candidates. Each case has 100 warmups and an untimed CUDA graph replay.
-Trials contain 1000 GEMMs when every dimension is at most 3072 and 100 otherwise.
-Thus graph batch length differs across shape classes, but matches within each
-output pair. CUDA event timing includes GEMM workspace/reductions; encoding,
-allocation, tuning, validation and profiling are excluded. Cache is not flushed.
-Family/output order rotates. The three-step shape rotation leaves the order
-unchanged for three-shape confirmation lists; exact queues are archived.
-Large cases check 256 reference outputs and finiteness of every output;
-small preflight cases use exhaustive references. Different output formats and
-arithmetic rows retain their existing numerical criteria.
+Both phases follow the [common protocol](../experiments/gb10-gemm-shapes/protocol.md):
+three rounds of five trials, fresh validated tuning, 100 warmups, and batch
+length 1000 when every dimension is <=3072 or 100 otherwise. Batch length
+therefore differs across shape classes but matches within each output pair.
+Family/output order rotates; the three-step shape rotation leaves three-shape
+confirmation order unchanged. Exact queues are archived.
+
 Across discovery and confirmation, tuning recorded 6816 accepted and 111
 rejected candidate attempts (repeated attempts, not distinct algorithms).
 The rejected outputs were finite: 48 BF16/BF16-output, 24 BF16/FP32-output and
@@ -1054,15 +316,11 @@ queue rejection, final numerical/native/traffic audits and documentation checks
 passed. No new execution failure occurred after corrected preparation;
 candidate exclusions are recorded above.
 
-**Environment and telemetry.** The frozen source is commit `e5760c0` plus the
-archived experiment-harness changes, built with Rust/Cargo 1.98.1, CUDA runtime
-13.0.96 and cuBLASLt 13.1.1.3 on driver 580.173.02. The queried GB10 has 48 SMs,
-compute capability 12.1 and 24 MiB L2. Discovery collected 2744 telemetry samples
+**Provenance and telemetry.** The frozen source is commit `e5760c0` plus archived
+harness changes, using the common GB10/toolchain environment. Discovery collected 2744 telemetry samples
 spanning 38–84°C, 4.98–99.53 W, 0–96% utilization and 208–2554 MHz SM clocks.
 Confirmation collected 1170 samples spanning 58–82°C, 13.30–98.37 W,
-0–96% utilization and 2041–2515 MHz. These ranges include initialization/idle
-periods and are not per-kernel clocks. Automatic clocks and desktop graphics
-remained enabled. Memory clock and power limit were unavailable, not zero.
+0–96% utilization and 2041–2515 MHz.
 
 Evidence under the external experiment root:
 
@@ -1077,9 +335,581 @@ Evidence under the external experiment root:
   [follow-up plan](../experiments/gb10-gemm-shapes/plan.md#bf16fp32-output-and-shape-gap-declared-2026-10-10)
   and [harness](../experiments/gb10-gemm-shapes/harness/README.md) define the run.
 
-This fills the matched BF16/FP32-output gap for eight implemented families and
-adds bounded confirmation for 20 rows. It does not resume large high-precision
-sweeps or complete missing FP6/additional FP4/MX/integer/sparse GEMM coverage.
+### Tensor Core-only comparison, 2026-10-10
+
+The bounded common setup completed **108 cases / 540 trials**, all passing the
+unchanged numerical checks: 12 modes × three shapes × three rounds × five
+trials. All use cuBLASLt, M=K=1024 and N=1280/1536/1792 under the common protocol's
+1000-GEMM batch rule. Mode/shape order rotates between rounds.
+The runner rejects unapproved modes or a changed queue before GPU work; a
+deliberately inserted full-FP32 compute mode was rejected in an offline check.
+
+Mean ± sample standard deviation over 15 trials, counting 2MNK useful
+operations. Floating rows use **TFLOPS**; the INT8 row uses **TOPS**. FP32
+accumulation/output is used except where the row explicitly says otherwise.
+
+| Tensor Core arithmetic | N=1280 | N=1536 | N=1792 |
+| --- | ---: | ---: | ---: |
+| TF32 | 42.03 ± 0.26 | 49.16 ± 0.81 | 36.64 ± 0.74 |
+| BF16 | 77.97 ± 1.06 | 89.18 ± 0.66 | 68.68 ± 0.57 |
+| FP16, FP32 accumulation/output | 76.34 ± 1.90 | 88.18 ± 1.49 | 68.08 ± 1.00 |
+| FP16, native FP16 accumulation/output | 78.48 ± 0.61 | 91.52 ± 0.91 | 72.05 ± 0.64 |
+| FP8 E4M3×E4M3, scalar scales | 106.00 ± 5.41 | 105.69 ± 7.10 | 89.75 ± 3.89 |
+| FP8 E4M3×E5M2, scalar scales | 109.32 ± 2.15 | 107.99 ± 7.46 | 93.39 ± 6.15 |
+| FP8 E5M2×E4M3, scalar scales | 104.59 ± 4.87 | 106.16 ± 7.17 | 92.41 ± 1.98 |
+| MXFP8 E4M3×E4M3 | 119.68 ± 1.27 | 134.98 ± 1.26 | 117.18 ± 1.23 |
+| MXFP8 E4M3×E5M2 | 119.86 ± 0.91 | 134.38 ± 1.69 | 114.76 ± 2.45 |
+| MXFP8 E5M2×E4M3 | 119.70 ± 1.14 | 134.92 ± 1.83 | 117.08 ± 1.37 |
+| NVFP4 E2M1×E2M1 | 182.92 ± 2.05 | 202.93 ± 2.80 | 186.05 ± 1.87 |
+| Signed INT8, INT32 accumulation/output, TOPS | 101.73 ± 1.25 | 110.14 ± 1.17 | 108.64 ± 0.98 |
+
+The predeclared conditional wave model predicted N=1536. It led TF32, BF16,
+both FP16 rows, all three MXFP8 rows and NVFP4 in every round. Scalar FP8
+has a leading pair N=1280/1536: their means differ by less than 2% and the
+order reverses between rounds. INT8's N=1536/1792 means also differ by less
+than 2%, so retain both as a local leading group. This applies the experiment's
+practical tie rule descriptively; it is not the cancelled discovery/confirmation
+procedure or a statistical confidence interval. Selected algorithms vary, so
+these tuned results alone do not isolate scheduling-wave effects.
+
+All **102 distinct (mode, shape, opaque descriptor) variants** selected during
+timing were replayed separately in Nsight, three single-GEMM launches each.
+Every replay passed validation and recorded positive Tensor Core instructions;
+the audit matched every timed variant to its capture. These are 102 saved
+configurations, not necessarily 102 different kernel implementations. Supporting
+FMA instructions and reduction kernels are permitted; **zero full-FP32 cases**
+entered this cohort. Profiler durations are excluded from the throughput table.
+
+At N=1536, the actual grids contained 48 blocks for TF32, BF16 and FP16/FP32;
+96 for MXFP8 and NVFP4; 88 for scalar FP8; and 192 for INT8. All these examples
+had a one-block-per-SM shared-memory limit. Scalar FP8 selected a kernel named
+`128x144x128`, outside the predeclared 128×128/128×256 tile assumptions. Thus
+the same 48 SMs do not imply the same scheduling waves or best shape for every
+Tensor Core datatype. The saved traffic analysis also distinguishes compulsory
+bytes from actual L2 requests: at the middle shape BF16 has about 279 nominal
+FLOPs/byte versus 72.8 per measured L2 byte. See the worked calculation below.
+
+The 128 measurement-period telemetry samples span 35–65°C, 4.92–82.06 W,
+0–96% utilization and 214–2554 MHz SM clocks, including idle periods. No new
+build, execution or numerical failure occurred during the measured
+cohort or its profiler replays. Preparation failures and their fixes are
+preserved in the external journal.
+
+Evidence: external experiment directory
+`runs/2026-10-10T20-40-39Z-tensor-only-comparison/` contains the frozen setup,
+conditional predictions, source/binary hashes, exact driver, 108 validated
+results, per-round rankings, 102 captures, `tensor-audit.json` and
+`traffic-audit.json`. Mixed-precision journals RUN-0012/RUN-0013 record
+preparation and execution. The versioned
+[plan](../experiments/gb10-gemm-shapes/plan.md#current-comparison-setup-tensor-core-gemm-only)
+and [harness](../experiments/gb10-gemm-shapes/harness/README.md) define the guarded
+comparison and separate native-path profiling.
+
+### cuBLASLt shape comparison, 2026-10-06
+
+The three tested square sizes have different winners by precision: **6144³
+for BF16, 8192³ for FP8 and NVFP4, and 4096³ for full FP32**. Every precision
+retained its shape ranking in all three rounds. Values below are means ± sample
+standard deviation across 15 trials, including variation between rounds.
+Percentage changes use this comparison's own 4096³ baseline.
+
+| Precision | 4096³ TFLOPS | 6144³ TFLOPS | 8192³ TFLOPS | Best tested shape; change from 4096³ |
+| --- | ---: | ---: | ---: | --- |
+| BF16 | 94.04 ± 1.05 | **98.24 ± 1.08** | 95.45 ± 0.41 | 6144³; +4.48% |
+| FP8 E4M3 | 178.38 ± 0.90 | 185.79 ± 0.49 | **190.12 ± 0.95** | 8192³; +6.58% |
+| NVFP4 | 325.26 ± 2.51 | 334.62 ± 1.50 | **344.09 ± 0.51** | 8192³; +5.79% |
+| Full FP32 | **15.56 ± 0.11** | 13.48 ± 0.04 | 14.95 ± 0.19 | 4096³; no larger-shape improvement |
+
+The winning larger shapes improved over 4096³ by 4.11–5.04% for BF16,
+5.69–7.18% for FP8 and 5.06–6.33% for NVFP4 across the three individual
+rounds. FP32 instead fell 13.35% at 6144³ and 3.91% at 8192³ in the pooled
+comparison. These are throughput comparisons between different workloads,
+not latency improvements for an unchanged GEMM or a proof of optimal size.
+They do not establish an improvement or regression against the September cohort.
+
+The cohort used three rotated rounds of five trials per shape. Precision groups
+ran sequentially BF16/FP8/NVFP4/FP32. Actual heuristic counts were three for BF16,
+six for FP8 at 4096³ and four at larger sizes, six for NVFP4, and eight for FP32.
+All **36 results, 180 trials and 195 candidate validation checks** passed.
+Tensor formats used FP32 accumulation/BF16 output; full FP32 was PEDANTIC.
+See the shared methods and historical cohort settings for timing.
+
+Host-side queries of the saved algorithms, using the same cuBLASLt version,
+confirmed BF16 output tile IDs of 128×208 and NVFP4 tile IDs of 128×128, both
+with split-K=1. FP8 selected 128×128 at 4096³ and either 192×176 or 128×256 at
+the larger sizes. FP32 selected 128×256, with split-K=1 at 4096³ and split-K=2
+at both larger sizes. These configuration changes do not isolate the cause of
+the performance differences. In particular, NVFP4 used 128×128 tiles yet
+8192³ outperformed 6144³: the illustrative full-wave argument is insufficient
+to identify the best size. Actual residency and scheduling waves were not
+profiled, and matching a dimension to the CUDA core count is not an optimization.
+
+The metadata helper's initial C ABI build/type errors and verified fixes remain
+in the mixed-precision journal; no benchmark fix or GPU rerun was needed.
+
+### FP32 prediction and candidate measurements, 2026-10-07
+
+A CPU-only analysis derived candidate shapes; that analysis itself established
+no new GPU measurement or performance winner. Its subsequent GPU comparison is
+recorded below. Assuming the observed 128×256 output tile,
+one tile per block, split-K=1 and `r` resident blocks/SM, the nominal tile count
+is `B=ceil(M/128)*ceil(N/256)` and wave efficiency is
+`B/(48*r*ceil(B/(48*r)))`. Actual residency and block scheduling remain unknown.
+
+**4096×4608×4096** is a useful first rectangular candidate: its 576 tiles give
+full modeled waves for `r=1,2,3,4`, while retaining the baseline M and K.
+**4096×3840×4096** gives 480 tiles and full waves for `r=1,2`. For a square-only
+search at `r=1`, aligned dimensions `S=3072,6144,9216,...` have full waves;
+**3072³** was proposed before the comparison below. These conclusions depend on using the
+assumed kernel configuration, which shape selection alone cannot force through
+the current heuristic-based CLI. The prior three-square comparison supplied the 4096³ baseline.
+
+At `r=1`, the 4096³ baseline already has 96.97% modeled wave efficiency, so
+eliminating its tail would improve throughput only 3.125% if all other
+efficiencies stayed fixed. Full waves cannot explain or remove all kernel
+inefficiency. The full derivation also distinguishes ideal whole-GEMM reuse
+from reuse within a tile, accounts for the 24 MiB L2 limit, and separates
+clock-dependent FMA capacity from measured throughput. Cache behavior, K-depth,
+split-K reduction, kernel selection and clocks prevent a unique optimum from
+being inferred from CUDA core or SM counts. Calculations and assumptions are
+archived under the evidence locations below; the detailed note is FP32 RUN-0004.
+
+**Measured outcome.**
+
+**Both rectangular candidates improved throughput over a fresh 4096³ baseline
+in all four rounds.** The highest pooled mean was 4096×4608×4096 at +2.13%,
+but its 0.11% advantage over 4096×3840×4096 does not establish a clear winner
+between the rectangles: their order reversed in the last two rounds. The
+square candidate 3072³ was slower in every round. Values are means ± sample
+standard deviation across 20 trials per shape, including between-round variation.
+
+| Shape M×N×K | Full FP32 TFLOPS | Change from this session's 4096³ | Selected output tile; split-K |
+| --- | ---: | ---: | --- |
+| 4096×4096×4096 | 15.71 ± 0.31 | baseline | 128×256; 1 |
+| 4096×4608×4096 | **16.05 ± 0.26** | **+2.13%** | 128×256; 1 |
+| 4096×3840×4096 | 16.03 ± 0.21 | +2.02% | 128×256; 1 |
+| 3072×3072×3072 | 13.62 ± 0.07 | −13.30% | 256×128; 1 |
+
+Per-round gains were 1.31–3.05% for 4096×4608×4096 and 0.84–2.78% for
+4096×3840×4096. Both rectangles retained the baseline's selected algorithm ID
+20, 128×256 tile, stage ID 26, split-K=1, custom option/swizzle 0 and zero
+workspace use. This is consistent with the conditional wave argument, but
+does not isolate scheduling from cache reuse or clocks. The 3072³ kernel
+instead selected a 256×128 tile, still with 288 nominal output tiles and
+complete waves under the one-block/SM assumption. Its lower throughput again
+shows that complete waves alone do not identify an optimum. Actual residency
+and cache traffic were not profiled.
+
+A read-only follow-up of the saved trials found that 3072³ took **4.256 ms**
+per GEMM versus **8.750 ms** for 4096³: it finishes sooner, but performs only
+42.19% as much arithmetic in 48.65% as much time. Its lower rate is therefore
+a throughput-efficiency loss, not a longer latency. At 3072³, the tuner also
+tried unsplit 128×256 in every round; its median tuning times were
+4.267/4.286/4.275/4.259 ms versus 4.238/4.253/4.273/4.253 ms for selected
+256×128. Changing tile orientation alone is not supported as a remedy.
+Mean post-trial SM-clock snapshots were higher for 3072³ (2337 MHz) than
+4096³ (2243 MHz); these are snapshots, not in-kernel clock averages, and do
+not support a simple lower-clock explanation. Shorter K (3072 versus 4096)
+can amortize per-tile setup/finalization less effectively, and changed matrix
+dimensions/leading dimensions can change cache reuse; neither contribution
+has been isolated. These CPU-only findings are preserved in FP32 RUN-0011.
+
+Four rounds rotated the shapes ABCD/BCDA/CDAB/DABC in table order, independently
+tuning eight returned candidates per case. The other settings match the Oct 6
+FP32 protocol. All **16 results, 80 trials and 128 candidate validations** passed.
+No benchmark source or dependency changes were needed. Baseline round means
+ranged from 15.46 to 16.22 TFLOPS; the rectangle tie remains unresolved across
+independent sessions. Source/timing/telemetry details are in the cohort table.
+
+The sandbox's initial `nvidia-smi` discovery failure was resolved by host GPU
+access and recorded in FP32 RUN-0005. All four benchmark commands and the Rust
+result/algorithm audits succeeded without retry. Exact commands, build logs,
+source/lockfiles, environment, raw results and telemetry are in the external
+archive below; FP32 RUN-0006–RUN-0009 record the rounds and RUN-0010 the analysis.
+
+### Full FP32 versus TF32 shape measurements, 2026-10-08 UTC
+
+Matched shapes used the same original FP32 inputs without host rounding. TF32
+selected descriptor flags `0x40202` (HMMA/TF32-input/FP32-accumulator); full
+FP32 selected `0x80201` (FMA/FP32-input/FP32-accumulator). These are library
+metadata, not native-counter evidence: no profiler was attached to this cohort.
+
+Across the bounded search of **17 distinct TF32 shapes**, the best tested
+repeated-GEMM shapes were **1536×1024×1024 and 1024×1536×1024**, both near
+48 TFLOPS and about 3× their matched full-FP32 rates. Their difference is
+smaller than the observed variation; neither is a demonstrated unique optimum.
+Batch lengths differ between the two cohorts below.
+
+The larger cohort used three rotated rounds of five 100-GEMM trials, alternating
+mode order within matched pairs. The 12288³ extension ran TF32 only.
+
+| Shape, M×N×K | Full FP32 TFLOPS | TF32 TFLOPS | TF32 / FP32 |
+| --- | ---: | ---: | ---: |
+| 3072³ | 13.66 ± 0.30 | 42.16 ± 0.92 | 3.09× |
+| 4096³ | 15.69 ± 0.39 | 40.52 ± 0.34 | 2.58× |
+| 4096×3840×4096 | **16.03 ± 0.34** | 41.32 ± 0.48 | 2.58× |
+| 4096×4608×4096 | 16.02 ± 0.24 | 42.22 ± 0.78 | 2.64× |
+| 6144³ | 13.46 ± 0.06 | 42.85 ± 1.22 | 3.18× |
+| 8192³ | 14.97 ± 0.09 | 41.58 ± 0.67 | 2.78× |
+| 12288³ | Not measured | **43.33 ± 0.14** | — |
+
+12288³ had the highest TF32 average in this cohort, but did not win every
+round: 3072³ led round 1 and 6144³ led round 3. The predeclared condition for
+extending to 16384³ was a 12288³ win in all three rounds, so that extension
+was not run. The two FP32 rectangles are effectively tied at this variability.
+TF32 gains of 2.58–3.18× are matched-shape ratios of means, not an assertion
+that the arithmetic has equivalent accuracy.
+
+The selected TF32 kernels used split-K 1. Their tile descriptors varied between
+128×128, 128×256 and 256×128. Full FP32 used split-K 1 on the smaller members
+of this cohort and split-K 2 at 6144³ and 8192³. This directly establishes
+different library algorithm choices; it does not establish the cause of each
+timing difference. Matching a dimension to the CUDA-core count still does not
+identify the best shape.
+
+#### Smaller-shape follow-up
+
+Because the large-shape results plateaued near 40–43 TFLOPS, a separately
+declared follow-up compared eleven smaller shapes in both modes. It retained
+three rounds and five trials per round, but increased each measured graph to
+**1000 GEMMs** to lengthen the small cases' timing windows. All other numerical,
+tuning and warmup settings in the historical cohort table were retained. Shape
+order rotated by four positions per round and mode order alternated. Each entry again reports the
+mean ± sample standard deviation of 15 trials.
+
+| Shape, M×N×K | Full FP32 TFLOPS | TF32 TFLOPS | TF32 / FP32 |
+| --- | ---: | ---: | ---: |
+| 768³ | 12.17 ± 0.23 | 35.88 ± 0.36 | 2.95× |
+| 1024³ | 13.97 ± 0.17 | 35.22 ± 0.38 | 2.52× |
+| 1152³ | 12.62 ± 0.23 | 42.32 ± 0.78 | 3.35× |
+| 1280³ | 11.73 ± 0.15 | 33.97 ± 0.36 | 2.90× |
+| 1536³ | 13.19 ± 0.12 | 43.01 ± 0.60 | 3.26× |
+| 2048³ | 14.33 ± 0.20 | 34.83 ± 0.55 | 2.43× |
+| 2304³ | 13.10 ± 0.05 | 36.67 ± 0.35 | 2.80× |
+| 3072³ | 13.56 ± 0.04 | 42.77 ± 0.58 | 3.16× |
+| 1024×1536×1024 | 16.03 ± 0.06 | **47.86 ± 0.81** | 2.98× |
+| 1536×1024×1024 | **16.05 ± 0.04** | **47.95 ± 0.65** | 2.99× |
+| 1536×1536×1024 | 14.59 ± 0.05 | 43.40 ± 0.55 | 2.97× |
+
+1536×1024×1024 had the highest TF32 mean, winning rounds 1 and 2; the swapped
+M/N shape won round 3. The 0.10 TFLOPS difference between their overall means
+does not support preferring one reliably. Both selected a 128×256 tile and
+split-K 1 in all rounds. Each has 48 output tiles at that tile size and a
+16 MiB combined A+B+D footprint, below the device's 24 MiB L2 capacity.
+That is consistent with the cache/tile-wave motivation, but cache residency,
+occupancy and the exact performance bottleneck were not profiled. These are
+**warm repeated-GEMM rates**, not measurements of streaming matrices from DRAM.
+No global optimum or stable ranking across independent sessions is established.
+
+The two cohorts cover
+17 distinct TF32 shapes and 16 full-FP32 shapes, with **105 performance results
+and 525 measured trials**. All 789 returned performance candidates and all
+105 selected post-measurement results passed numerical validation; no TF32
+fallback candidates were returned. Timing/FLOP arithmetic, matching settings,
+three rounds per shape/mode, compute modes, flags and the common binary hash
+passed the saved Rust audit.
+
+TF32 post-measurement relative RMSE ranged from **2.37e-4 to 2.89e-4**
+(about 0.024–0.029%) against original FP32 inputs, versus **3.17e-7 to 1.17e-6**
+for full FP32. These are 256 sampled reference outputs per performance case,
+plus a finiteness check of every output; they are not universal error bounds.
+Eight small FP32/TF32 correctness cases also checked every output in graph and
+stream timing. Six additional BF16/FP8/NVFP4 results passed complete-output
+checks. Two BF16 algorithm-23 candidates failed the existing error threshold
+and were excluded before selection; the selected alternatives passed. Their
+diagnostics are retained, and no tolerance was relaxed. The expected cuTile
+TF32 rejection was also checked.
+
+The release build, optional cuTile all-target check and formatting checks passed.
+All GPU comparison commands completed successfully. The large driver then
+exited 101 in its host audit because it treated `round-*.log` files as result
+directories. An entry-type check fixed the helper; the recovered audit passed
+without rerunning GPU measurements. TF32 RUN-0006/RUN-0007 preserve the failed
+attempt and resolution. Exact commands, dependencies, source patches, timing
+boundaries, validations and telemetry are retained in the archives below;
+the performance tables do not include the short correctness-check timings.
+
+### Historical cohort settings, October 6–8
+
+All four cohorts used GB10/SM12.1, 48 SMs, 24 MiB L2, driver 580.173.02,
+CUDA runtime 13.0.96, cuBLASLt 13.1.1.3 and Rust/Cargo 1.98.1. Common settings:
+seed 42, 64 MiB workspace, up to 32 requested heuristics, 10 candidate warmups,
+an untimed tuning replay and three 20-GEMM tuning batches; final timing used
+100 warmups and an untimed measurement-graph replay before five trials.
+Compilation completed before GPU work. Exact commands, source/lockfiles,
+algorithms, telemetry and helper failures are in the
+[evidence index](#environment-reproduction-and-evidence).
+
+| Cohort | UTC execution | Rounds; GEMMs/trial | Device-wide telemetry samples; temperature; power; SM clock |
+| --- | --- | --- | --- |
+| Oct 6 squares | 00:30:20–00:51:29 | 3; 300 | 1,266; 33–83°C; 4.71–96.72 W; 208–2535 MHz |
+| Oct 7 FP32 candidates | 22:13:15–22:19:08 | 4; 300 | 353; 35–83°C; 4.79–97.51 W; 208–2489 MHz; utilization 0–96% |
+| Oct 8 larger FP32/TF32 | 23:02:31–23:27:00 | 3; 100 | 1,466; 35–85°C; 4.95–96.79 W; 208–2502 MHz; utilization 0–96% |
+| Oct 8 smaller FP32/TF32 | 23:30:22–23:36:00 | 3; 1000 | 338; 44–83°C; 5.11–99.72 W; 208–2535 MHz; utilization 0–96% |
+
+Oct 6–7 used revision `6e58a5c7997cbfe56df59da7768fd3682ba910f6` unchanged.
+Oct 8 adds the archived TF32 implementation patch/source snapshot and uses the
+same binary for both size cohorts. Oct 6 continuous telemetry is BST (UTC+01:00),
+with UTC command boundaries and Unix-millisecond benchmark snapshots; later
+traces use UTC. Host analysis during Oct 6 launched no GPU kernels.
+
+## Explaining shape performance
+
+### Arithmetic-intensity revision, 2026-10-10
+
+The revised model uses `I = 2MNK / bytes` and the conditional roofline
+`min(compute FLOP/s, bandwidth bytes/s × I)`. At an assumed 2.4 GHz, 6,144 CUDA
+cores with one FP32 FMA per core per cycle give 29.4912 TFLOPS. With the
+[published 273 GB/s memory bandwidth](https://docs.nvidia.com/dgx/dgx-spark/hardware.html),
+the ridge is about **108 FLOPs/byte**. For FP32 storage/output and beta=0,
+the optimistic single-read/write model gives `I = S/6` for S³; 1024³ already
+gives 170.7 FLOPs/byte. This does not predict that 1024³ reaches the compute
+ceiling: kernel tiling, reuse, residency and instruction overhead remain.
+It removes the justification for increasing size solely to raise this nominal
+intensity. Tensor modes need separate compute-rate assumptions.
+
+Actual L2 requests can exceed the compulsory byte count because output tiles
+reload inputs. Conversely, warm operand reuse can avoid DRAM transfers across
+GEMMs. The current measurements do not flush cache, so the compulsory-DRAM
+estimate is not a warm-cache performance bound. L2 capacity is 24 MiB;
+supported Nsight L2 bytes/hit-rate counters are used separately from the
+unavailable DRAM traffic counters. See the
+[revised specification](../experiments/gb10-gemm-shapes/spec.md#hardware-based-shape-proposal)
+and [bounded control plan](../experiments/gb10-gemm-shapes/plan.md#bounded-rooflinewave-control-declared-before-execution).
+
+The resulting bounded comparison completed **24 cases / 120 trials** with
+unchanged correctness limits. Values below are mean ± sample standard deviation
+across three rounds of five trials. All dimensions are at most 2048; the same
+100-warmup, 1000-GEMM graph timing applies throughout. Rates count 2MNK useful
+operations and exclude tuning, encoding, transfers and validation.
+
+| M×N×K | Nominal FLOPs/byte | Full FP32 TFLOPS | TF32 TFLOPS |
+| --- | ---: | ---: | ---: |
+| 1024×1280×1024 | 182.9 | 13.84 ± 0.38 | 42.39 ± 0.53 |
+| 1024×1536×1024 | 192.0 | **16.20 ± 0.11** | **48.63 ± 0.71** |
+| 1024×1792×1024 | 199.1 | 13.09 ± 0.14 | 36.09 ± 0.46 |
+| 2048³ | 341.3 | 14.12 ± 0.17 | 36.37 ± 0.75 |
+
+The middle rectangle led each mode in all three rounds, reproducing earlier
+small-shape findings. Increasing nominal intensity at N=1792 and 2048³ did
+not increase throughput. Selected descriptors varied
+across rounds; eight round-1 Nsight captures describe those saved choices.
+At N=1792, full FP32 selected split-K=3, while TF32 selected a smaller output
+tile. Thus the tuned comparison combines shape and algorithm effects.
+
+A follow-up held each mode's round-1 middle-rectangle descriptor fixed across
+the three rectangles: **18 cases / 90 trials**, three rounds of five, no
+retuning. All compatibility and numerical checks passed. Six separate captures
+confirmed 128×256 output tiles, split-K=1, 256 threads/block and a one-block-per-SM
+resource limit from registers and shared memory. The actual grids contained
+40, 48 and 56 blocks across the queried 48 SMs.
+
+| Output blocks | Conditional wave efficiency | Fixed full FP32 TFLOPS | Fixed TF32 TFLOPS |
+| ---: | ---: | ---: | ---: |
+| 40 | 83.3% | 14.05 ± 0.13 | 42.65 ± 0.23 |
+| 48 | 100% | **16.19 ± 0.18** | **48.25 ± 0.48** |
+| 56 | 58.3% | 10.10 ± 0.03 | 29.26 ± 0.23 |
+
+The 56-block case achieved 62.4% of the middle FP32 rate and 60.6% of its TF32
+rate, near the conditional 58.3% wave estimate. This supports a partial-wave
+penalty under these fixed kernels. The model is approximate: scheduling,
+clocks and cache behavior also affect timing. Library retuning partly recovers
+the deficit, so the fixed-algorithm results must not replace the tuned ranking.
+
+Nsight measured roughly 68–69, 82 and 96 MB of L2 requests per GEMM for the
+fixed rectangles, yielding **about 39 FLOPs per L2 byte for all three**—far
+below their 183–199 nominal compulsory intensities. This closely matches the
+128×256 tiled-load model, about 39.38 FLOPs/byte. Their L2 hit rates were
+97.65–99.77%. The profiled 2048³ controls requested about 420 MB per GEMM and
+had 81.79–82.64% L2 hit rates. These support the roles of repeated tile loads
+and cache footprint; they do not directly measure DRAM bytes or establish
+a sustainable L2 bandwidth ceiling. Profile durations remain diagnostic and
+are excluded from the tables above. Full FP32 captures had zero Tensor Core
+instructions; TF32 captures used `HMMA.1688` Tensor Core kernels.
+
+Automatic clocks remained enabled; sampled SM clocks included idle 208 MHz
+and reached 2509 MHz in the tuned run, 2450 MHz in the fixed run. Temperatures
+were 45–79°C and 47–70°C respectively. Power and utilization were collected;
+memory-clock and power-limit readings were unavailable. Neither the assumed
+2.4 GHz model nor the measurements imply locked clocks.
+
+Evidence under the external experiment root:
+
+- `runs/2026-10-10T13-58-25Z-small-roofline-control/`: frozen theory/jobs,
+  source/binary, stopped-prefix audit, 120 trials, eight captures and joined analysis.
+- `runs/2026-10-10T14-01-30Z-small-fixed-wave-control/`: fixed-descriptor
+  hypothesis/jobs, 90 trials, six captures and joined analysis.
+
+### Theoretical calculations alongside GEMM, 2026-10-10
+
+The versioned
+[theory model](../experiments/gb10-gemm-shapes/theory-model.json) supplies the offline
+`tensor-theory` analyzer. Shape plans freeze calculations for
+every candidate alongside its assumptions. Applying the analyzer to the
+completed Tensor Core-only cohort covered all **36 mode/shape groups and
+540 existing trials**, with no GPU rerun. Original predictions and raw evidence
+were preserved; this is retrospective interpretation of those measurements.
+
+The Tensor Core compute formula is `P = 48 * R * f`, where `R` is operations
+per cycle per SM for the exact arithmetic/accumulator mode and `f` is SM clock
+in Hz. The separate CUDA-core context is `6144 * 2 * f`; at an assumed 2.4 GHz
+it is 29.4912 TFLOPS and does not supply the Tensor Core ceiling. The analyzer
+also calculates 2MNK work, encoded bytes, arithmetic intensity, nominal L2
+capacity ratio, tile/padding/wave factors, ideal compute time, and a conditional
+single-fetch memory roofline. It joins the saved-algorithm L2 evidence separately.
+
+No GB10 per-mode `R` ceiling is established by this addition. Default per-mode
+capacities remain unresolved; sensitivity scenarios are explicitly assumptions,
+not precision-specific hardware specifications. At 48 SMs and an assumed
+2.4 GHz, the scenarios are:
+
+| Assumed dense operations/cycle/SM | Conditional teraops/s |
+| ---: | ---: |
+| 256 | 29.4912 |
+| 512 | 58.9824 |
+| 1024 | 117.9648 |
+| 2048 | 235.9296 |
+| 4096 | 471.8592 |
+
+For a worked BF16 example at **1024×1536×1024**, useful work is
+3,221,225,472 operations, nominal encoded storage including scalar descriptors
+is 11,534,344 bytes, and intensity is **279.2725 FLOPs/byte**. Choosing the
+illustrative R=1024 scenario gives 117.9648 TFLOPS, 27.3067 µs ideal compute
+time and a memory ridge of 432.1055 FLOPs/byte at the advertised 273 GB/s.
+The 128×256, one-block-per-SM model gives 48 blocks and one full wave;
+128×128 gives 96 blocks and two full waves. Both are conditional tile models.
+
+Measured BF16 throughput was **89.18 ± 0.66 TFLOPS**, about 75.6% of that
+assumed compute rate, not a measured hardware-utilization percentage. The
+nominal single-fetch DRAM scenario gives only 76.24 TFLOPS, below measurement,
+because it is not an upper bound on the warm repeated-operand workload.
+Separate Nsight evidence gives about 72.8 operations per L2 byte; sustainable
+L2 bandwidth remains unmeasured, so no L2 roofline is asserted.
+
+The release build, offline analysis, future-plan generation and explicit-rate
+override checks passed. Invalid zero bandwidth was rejected before output.
+Evidence is archived under
+`runs/2026-10-10T20-58-07Z-tensor-theory-analysis/`, with the model, source/binary
+hashes, exact driver, original user-provided note, per-group `theory.json`,
+prepared future plan and verification records. Journal RUN-0014 records this
+analysis; no new throughput or hardware-peak measurement is claimed.
+
+## Numerical validity and incomplete discovery
+
+### GB10-GEMM-SHAPES-001 execution, 2026-10-10
+
+The first discovery and its expanded search are distinct attempts under the
+same experiment. Neither supplies a completed confirmation ranking.
+
+[Predictions](../experiments/gb10-gemm-shapes/predictions.json) were frozen
+before new performance tuning. The conditional model assumes aligned tiles,
+one resident block per SM, split-K=1, full waves across 48 SMs and an encoded
+working set within approximately 75% of L2. It proposes 1536³ for BF16/FP16;
+1024×1536×4096 and its M/N swap for FP8/MXFP8/NVFP4/INT8; and 1536×1024×1024
+and its M/N swap for TF32/full FP32. Prior FP32/TF32 findings informed their
+controls. These were that attempt's hypotheses.
+
+The planned discovery sweep had 858 cases / 4,290 trials. The attempt ran
+from **11:15:29 to 11:19:38 UTC**, including its fresh correctness pass, and
+completed **64 performance cases / 320 trials**, all in round 1. Every
+completed case passed its post-measurement check; 322 candidate validations
+in those cases passed. The next case, **FP16 inputs with FP32 accumulation
+and output at 6144³**, rejected all three returned candidates during numerical
+validation, before performance timing. The runner stopped with exit 1.
+
+All three rejected candidates used split-K=1, produced finite outputs and
+reported the same relative RMSE, **7.1798e-6**, below its 1e-5 limit. Their
+maximum normalized per-output error was **1.25039**, above the acceptance
+limit of 1.0. This check divides absolute error by
+`1e-5*abs(reference) + 5e-6*reference_RMS`. No tolerance was relaxed, and no
+retry was used to select a passing performance result. The precise accumulation
+rounding sequence remains unresolved; the follow-up below isolates reduction
+length as a factor. [NVIDIA's MMA semantics](https://docs.nvidia.com/cuda/archive/13.0.2/parallel-thread-execution/index.html#warp-level-matrix-instructions-mma)
+leave accumulation order, rounding and subnormal handling unspecified; that
+prevents treating this discrepancy alone as proof
+of a library bug or silently accepting it as harmless rounding.
+
+There is **no complete ranking, prediction confirmation or new best shape**
+from this stopped attempt. The saved Rust audit verified the ordered prefix,
+five trials per completed case, timing settings, numerical acceptance,
+`2MNK`/time arithmetic and stopping at the first failed case. The 218 continuous
+telemetry samples spanned 37–75 °C, 0–96% utilization, 13.18–95.51 W and
+2132–2554 MHz SM clocks, including setup/idle gaps. Memory-clock and power-limit
+readings were unavailable. That stopped attempt did not reach confirmation or
+large-shape diagnostic profiling; the follow-up below preserves it as a
+separate failed cohort.
+
+Revision `6ad81f142dfb966163277839cf7f030e5ff9075a`
+plus the archived source tar/diff identifies the experiment harness; the sweep
+archive also preserves its binary/hash, lockfiles, frozen protocol/predictions,
+ordered commands, per-case boundaries, failed validations and telemetry.
+Two initial Rust compilation errors (platform `c_char` signedness and closure
+error-type inference) were corrected before GPU validation and are retained
+with the successful rebuild logs. Evidence is under
+`/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/`:
+
+- `runs/2026-10-10T11-04-00Z-inventory/`: device, library probes and build diagnostics.
+- `runs/2026-10-10T11-07-57Z-correctness/`: initial exhaustive correctness checks.
+- `runs/2026-10-10T11-10-00Z-native-probes/`: native-path counters and FP64 disassembly.
+- `runs/2026-10-10T11-15-29Z-shape-sweep/`: frozen source/binary, repeated correctness,
+  partial performance results, failure and `partial-audit.json`.
+- `journals/dgx-spark/mixed/`: append-only preparation and failure records.
+
+### Numerical follow-up and revised search
+
+The follow-up exercised 411 compatible configurations at eight shapes, with
+three untimed replays each (**1,233 numerical launches**). Inputs, reference
+coordinates and tolerances were unchanged. Compensated FP64 summation exactly
+agreed with the original reference on every sampled output. The original
+6144³ FP16 algorithms reproduced their failure on all three replays. A
+PEDANTIC FP32 GPU control on exactly decoded FP16 operands passed, as did
+nine FP16 split-K variants. For the same cuBLASLt algorithm 21:
+
+| Split-K | Relative RMSE | Maximum normalized error | Original criterion |
+| ---: | ---: | ---: | --- |
+| 1 | 7.1798e-6 | 1.25039 | Fail |
+| 2 | 3.4038e-6 | 0.66137 | Pass |
+| 4 | 1.7672e-6 | 0.64057 | Pass |
+| 8 | 9.5738e-7 | 0.18560 | Pass |
+
+Separate Nsight captures show the same `HMMA.16816.F32` kernel and the same
+113,246,208 Tensor Core instructions at split-K 1/2/8, with grids
+(192,6,1)/(192,6,2)/(192,6,8), respectively. This controlled change supports
+accumulation-length sensitivity and verifies a Tensor Core remedy under the
+original acceptance rule. It is not evidence of the exact hardware rounding
+sequence, nor a declaration that the original kernel violates its arithmetic
+contract. Shorter CPU FP32 partial sums also reduced error.
+
+A subsequent BF16/FP32-output preflight at 6144³ found the analogous failure
+(relative RMSE 6.1057e-6, normalized error 1.04089) and stopped before timing.
+The next fresh cohort expands every floating row's original heuristics with
+legal split-K 2/4/8 in-place reductions within the existing 64 MiB workspace
+cap. INT8 retains its original search. All **56 exhaustive small checks and
+39 sampled large/rectangular checks passed** before that cohort's timing.
+No tolerance changed, and no stopped-prefix results are pooled into it.
+
+Follow-up evidence under the same external experiment root:
+
+- `runs/2026-10-10T11-40-10Z-numerical-followup/`: reference summaries,
+  individual sampled outputs, three-replay validations and offline analysis.
+- `runs/2026-10-10T11-41-46Z-numerical-profiles/`: four Nsight captures,
+  decoded counters and SASS for FP16 split-K and FP64 DMMA.
+- `runs/2026-10-10T11-43-30Z-expanded-fp16-sweep/`: successful small checks and
+  preserved BF16 preflight failure, with no throughput measurements.
+- `runs/2026-10-10T11-44-53Z-expanded-float-sweep/`: fresh source/binary,
+  original predictions, successful small/large preflight and user-stopped sweep.
+
+### Stopped expanded sweep
+
+The user excluded further large full-FP32, TF32 and FP64 cases and requested
+compute/data-movement theory to guide selection. The expanded sweep stopped
+at 13:56 UTC after **712 completed child results / 3,560 trials**. All 12 Tensor
+Core rows have two rounds at all 22 shapes; 184 of the 264 mode/shape groups
+have a third round. The full FP32 phase never started. These are descriptive
+observations from an incomplete cohort, without its planned confirmation.
+The last FP16 child finished while its scheduler was suspended: child status,
+result and OS exit status were preserved; only 711 parent exit records exist.
+The dependent large-case queues were cancelled before GPU execution.
 
 ### Native-format and rounding diagnostics, 2026-10-10
 
@@ -1117,6 +947,53 @@ all exact checks, native counter/SASS audit and the corrected source;
 `runs/2026-10-10T14-07-10Z-mma-rounding-executed/` contains the rounding
 inputs, output bits and separate capture. All paths are under the experiment's
 external evidence root; append-only journals link the attempts chronologically.
+
+## Register and backend baselines
+
+### September TFLOPS (no profiler attached)
+
+Values are means ± sample standard deviation. No Nsight Systems or Nsight
+Compute was attached to these measurements. The cohorts have different trial
+counts and configurations; the table is not a controlled cross-precision comparison.
+
+| Precision | Dense register TFLOPS (no profiler attached) | cuBLASLt 4096³ TFLOPS (no profiler attached) | Measurement cohort |
+| --- | ---: | ---: | --- |
+| BF16 | 122.44 ± 0.62 | 94.93 ± 1.53 | Sep 27, 3 rounds × 5 trials |
+| FP8 E4M3 | 244.92 ± 1.31 | 190.66 ± 3.80 | Sep 27, 3 rounds × 5 trials |
+| NVFP4 | 493.47 ± 0.88 | 334.17 ± 1.44 | Sep 28, 1 session × 3 trials |
+| FP32 | 29.691 ± 0.002 | 15.79 ± 0.05 | Sep 28, 1 session × 3 trials |
+
+All register cases use 384 blocks, 128 threads/block and 16 independent chains.
+BF16/FP8 use 700 loop iterations, 100 warmups and 100 launches/trial. Their GEMM
+runs tune up to eight candidates and use 10 warmups plus an untimed graph replay,
+then 20 GEMMs/trial. Inputs use seed 42, a 64 MiB workspace limit and 256 reference
+validation samples. Candidate tuning is excluded from measurement.
+
+The Sep 28 cases use 10 warmups and 300 launches/GEMMs per trial. NVFP4 registers
+use 700 loop iterations; FP32 uses 20,000. GEMM selects the first validated
+heuristic and uses graph timing with an extra untimed replay. The earlier FP32
+700-loop cohort measured 27.86 ± 0.33 register TFLOPS and 16.11 ± 0.12 GEMM TFLOPS
+over 15 trials; the different configurations do not establish an improvement.
+
+Longer NVFP4 register batches on Sep 27 measured **490.49 ± 2.36 dense** and
+**981.91 ± 4.80 sparse dense-equivalent TFLOPS** over three alternating rounds,
+10 trials/round and 1,000 launches/trial, with 100 warmups. BF16/FP8 sparse
+register cohorts measured **245.30 ± 1.04** and **490.57 ± 2.10** respectively
+over 15 trials. Sparse counts include implicit zeros; executed nonzero arithmetic
+is half the reported dense-equivalent count.
+
+For cuBLASLt NVFP4, an earlier longer 4096³ comparison pooled **322.72 ± 3.20**
+TFLOPS for installed cuBLASLt 13.1.1.3 and **323.97 ± 3.66** for isolated
+cuBLASLt 13.8.0.4. Each library had two five-trial runs, with 10,000 GEMMs/trial.
+It did not establish a sustained library-version win. The short-session 334.17
+result above should remain separate from these longer measurements.
+
+Native Rust cuTile measured **250.86 ± 0.66 NVFP4 TFLOPS at 4096³** in five
+100-GEMM trials, and **1.69 ± 0.01 FP32 TFLOPS at 1024³** in three tuned rounds
+of three 20-GEMM trials. Smaller FP32 tiles removed observed spills, but cuTile
+remains an initial implementation. BF16/FP8 cuTile correctness and diagnostic
+captures succeeded; there is no complete matched performance matrix for all
+three implementations.
 
 ## Nsight measurements
 
@@ -1226,31 +1103,43 @@ profiler overhead. Compilation, allocation, input preparation, warmup, tuning
 and validation are outside event timing. Warm operands are reused without
 explicit cache flushing. Register and GEMM timings include different work.
 
-## Build and correctness follow-up, 2026-10-03
+## Package integration verification
 
-Fetching the locked Cargo dependencies resolved the earlier offline cuTile
-check failure (`aho-corasick v1.1.5` was absent from the cache). With the
-documented GCC include path, the all-target cuTile Cargo check and release
-binary build passed. No benchmark source or dependency versions were changed.
+These checks validate implementation changes, not best-shape performance. The
+current package owns execution and workflow mechanisms through
+[public APIs](reusable-gemm-design.md); experiment policy remains local.
+Historical performance measurements retain their frozen binaries.
 
-GPU validation on GB10 passed all 16 GEMM cases: BF16, FP8, NVFP4 and FP32,
-each using cuBLASLt and cuTile in both stream and graph timing. Every case used
-M=N=128, K=256 and checked all 16,384 outputs against the CPU reference.
-All 32 candidate validations passed. Each case used two tuning candidates,
-two warmups and three three-GEMM tuning trials per candidate, followed by three
-warmups and three five-GEMM measurement trials. Graph mode additionally replayed
-its graph once before measurement.
+| Verification cohort | Distinct coverage and outcome | Evidence |
+| --- | --- | --- |
+| Oct 3 build recovery | Locked dependency fetch and GCC include path restored cuTile builds. Sixteen exhaustive GEMM cases covered four presets × cuBLASLt/cuTile × graph/stream at 128×128×256; 32 candidate validations passed. Nine dense/sparse register modes passed all four checksum checks for 49,152 threads, with no reported local/shared memory. | `2026-10-03T18-19-45Z-review-recovery` in the evidence index |
+| Oct 11 shared execution extraction | Twenty arithmetic/output rows passed 80 ordinary/edge cases at 128×128×256 and 128×256×512; bytes, scales, decoded values, quantization errors and references matched the frozen generator. The harness also completed 80 preparation cases. Twenty saved replays and twenty three-trial measurements passed; twenty mismatched library identities were rejected. Numerical inspection, explicit shape transfer, small FP64 validation, FP32/TF32 graph/stream checks and four cuTile presets passed. | [Execution extraction](/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/runs/2026-10-11T09-15-16Z-package-extraction/) |
+| Oct 11 shared workflow extraction | Re-audited 618 paired-output cases / 3,090 trials / 593 profiled selections and 108 Tensor Core cases / 540 trials / 102 selections. Numerical report fields/rankings matched the frozen report after allowing ordering and one explanatory wording change. All 80 storage footprints and encoder lengths matched. Tool spawn/nonzero-exit, invalid rate/counter, storage overflow/unsupported format and unavailable-telemetry controls passed; owned monitors were reaped. | [Workflow extraction](/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/runs/2026-10-11T20-00-10Z-workflow-consolidation/) |
 
-All nine register modes also passed: dense and sparse BF16, FP8, NVFP4 and
-MXFP4, plus dense FP32. Each used default unit operands/scales and initialization,
-384 blocks, 128 threads/block, 16 chains, 700 iterations, three warmup launches
-and three trials of three launches. All four checksum checks per mode passed
-for every one of the 49,152 threads; no local or shared memory was reported.
-This was one short correctness sweep. Its rates are preliminary and do not
-extend the performance comparisons above. Temperature, utilization, power and
-SM clocks were recorded; memory clocks remained unavailable. GPU access required
-execution outside the sandbox. Git metadata remained empty outside the sandbox
-as well, so change-specific review and branch membership remain unverified.
+Each October 11 extraction also ran its own one-shape BF16 integration cohort
+(three rounds/five trials), a separate three-launch saved Nsight replay with
+CSV/SASS/native-counter checks, and the existing 30-launch rounding diagnostic.
+The first verified replay across container library paths, 2,048 Tensor Core
+instructions per launch, 36-group theory analysis and final NVFP4 resource-drop
+ordering; the second additionally checked compiler/process plumbing.
+
+Oct 3 GEMM checks used two tuning candidates, two warmups and three three-GEMM
+tuning trials, then three warmups and three five-GEMM measurement trials.
+Registers used 384 blocks, 128 threads, 16 chains, 700 iterations, three warmups
+and three trials of three launches. These short checks do not extend the
+performance tables. GPU access required leaving the sandbox; no usable Git
+revision was available for that cohort, so its source/hash snapshots are the
+provenance. October 11 used the common recorded GB10 environment.
+
+Default, harness and optional-cuTile builds and relevant existing documentation,
+formatting and code checks passed. Preserved integration failures include the
+Oct 3 missing cached dependency, first extraction's removed API/output-inventory
+references and `stddef.h` lookup, and workflow extraction's JSON type inference
+and optional-standard-deviation handling. Each was fixed and rebuilt. The first
+workflow report comparison rejected the earlier “GB10 peak” → “hardware peak”
+wording change; the corrected verifier retained all numerical comparisons.
+No GPU execution or numerical-validation failure occurred in these integration
+cohorts. Detailed commands, failed attempts and fixes remain in their archives.
 
 ## Environment, reproduction and evidence
 
@@ -1303,72 +1192,3 @@ Related packed-FP4 UE8M0 results must not be silently equated with our NVFP4
 UE4M3 scaling. Attribution remains in [the specification](SPEC.md).
 Metric interpretation follows NVIDIA's [Compute guide](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html)
 and [Systems GPU metrics guide](https://docs.nvidia.com/nsight-systems/UserGuide/index.html#gpu-metrics).
-
-## Shared package extraction verification (2026-10-11)
-
-`GB10-GEMM-SHAPES-001` now consumes the public `flops_ceiling::gemm` API through
-Cargo. The package CLI and experiment use one execution engine. Backward
-compatibility was not required; the former GEMM API and duplicate implementations
-were removed. Historical performance cohorts above retain their frozen source.
-This verification does **not** establish new performance winners.
-
-- All 20 paired-output arithmetic rows passed 80 exhaustive small correctness
-  cases: 128×128×256 and 128×256×512, ordinary and edge inputs. Encoded A/B bytes,
-  scales, decoded values, quantization errors and sampled/exhaustive CPU references
-  matched the frozen generator in all 80 cases. The migrated experiment driver
-  independently completed its corresponding 80-case preparation.
-- The API passed 20 saved-descriptor replays and 20 diagnostic graph measurements
-  (three trials each), and rejected 20 deliberately mismatched library identities.
-  Numerical inspection, explicit shape transfer and one small FP64 correctness
-  case also passed.
-- Full FP32 and TF32 passed graph and stream CLI checks. BF16, FP32, FP8 and
-  NVFP4 cuTile presets passed bounded checks. A final NVFP4 check verified the
-  resource-drop ordering adjustment. The owned cubin execution API completed
-  the existing 30-launch rounding diagnostic.
-- A one-shape BF16 integration cohort passed the experiment's three-round,
-  five-trial audit. Shared theory processed 36 historical mode/shape groups.
-  Nsight saved replay succeeded across container library mount paths; the three
-  captured BF16 launches each recorded 2,048 Tensor Core instructions, and the
-  shared CSV exporter retained all three kernels.
-- Default and cuTile builds, existing regression checks, Rust documentation and
-  changed Markdown link checks passed. Initial compile failures from the removed
-  example API and remaining output-inventory internals were fixed. The optional
-  cuTile dependency's `stddef.h` lookup failure was resolved with the documented
-  compiler include override. No GPU execution or numerical validation failed.
-
-Evidence, commands, source snapshots, build failures and successful checks are
-preserved at
-[the extraction verification run](/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/runs/2026-10-11T09-15-16Z-package-extraction/).
-Hardware/software remained GB10, driver 580.173.02, CUDA runtime 13.0.96,
-cuBLASLt 13.1.1.3 and Rust 1.98.1. No large high-precision sweep was run.
-
-## Shared workflow verification (2026-10-11)
-
-`GB10-GEMM-SHAPES-001` now uses package APIs for process/telemetry ownership,
-Nsight capture/export, cohort auditing, saved-selection evidence coverage,
-statistics and encoded storage calculations. Study policies remain in the
-experiment. See the [implemented boundary](reusable-gemm-design.md#shared-workflow).
-
-- Re-audited all 618 paired-output cases (3,090 trials, 593 profiled selections)
-  and the 108-case Tensor Core cohort (540 trials, 102 profiled selections).
-  Paired-output numerical report fields and rankings match the frozen report
-  within floating-point comparison tolerance, allowing ordering and the earlier
-  generic wording change from “GB10 peak” to “hardware peak”.
-- Shared footprint calculations match all 80 archived small preparation cases;
-  current encoder allocation lengths agree. One BF16 128×128×256 cohort passed
-  three rounds/five trials, numerical validation and the shared timing audit.
-- One saved BF16 selection passed a three-launch Nsight capture, details/SASS
-  export and positive Tensor Core counter coverage. The existing rounding
-  diagnostic compiled and completed its 30 launches through shared tool execution.
-  Expected failure controls verified tool spawn/nonzero-exit recording, invalid
-  rate/counter rejection and unsupported/overflowing storage rejection. Telemetry
-  controls verified missing values remain unavailable and monitors are reaped.
-- Default, optional cuTile and harness builds, the existing Cargo doctest and
-  formatting checks passed. Two API-integration compile errors were fixed. An
-  initial report comparison rejected the known wording change above; the corrected
-  verifier retained comparison of every numerical field. No GPU run failed.
-
-This verifies consolidation, not new best-shape results. Exact commands, source,
-failures and results are preserved in the
-[workflow verification run](/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/runs/2026-10-11T20-00-10Z-workflow-consolidation/).
-The hardware/software versions match the extraction verification above.

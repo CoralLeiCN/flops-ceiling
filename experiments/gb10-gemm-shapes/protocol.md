@@ -1,70 +1,50 @@
 # Execution protocol
 
-`GB10-GEMM-SHAPES-001` · 2026-10-10 (Europe/London).
+`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-11 (Europe/London).
 
-This predeclared protocol implements the [plan](plan.md). The first sweep
-stopped at numerical validation after 64 cases / 320 trials; it has no complete
-ranking or confirmation. Input rules, predictions and tolerances remain as
-declared before timing. Unresolved modes remain visible in the
-[capability registry](capabilities.json).
+These are the shared rules for the implemented study comparisons. The
+[plan](plan.md) defines each queue, ordering, bounds and confirmation selection;
+the [specification](spec.md) defines eligibility and interpretation. Frozen
+artifacts retain the exact protocol of each historical run.
 
-The current comparison setup is Tensor Core GEMM only, as specified in the
-[current plan](plan.md#current-comparison-setup-tensor-core-gemm-only).
-The [paired-output follow-up](plan.md#bf16fp32-output-and-shape-gap-declared-2026-10-10)
-adds BF16/FP32 output comparisons and bounded shape confirmation under the
-same arithmetic, input, timing and validation rules. Its datatype-contract
-guard excludes TF32/BF16-output and FP16/BF16-output before GEMM execution.
-Its guarded runner excludes full FP32 and requires validated native-mode
-evidence. All selected algorithm variants receive separate profiler checks;
-ordinary instructions used for supporting work are permitted. The original
-mixed manifest below is preserved as historical design, not the current queue.
+## Eligibility and preparation
 
-The originally prepared cohort contains 12 Tensor Core rows and one full FP32 control.
-All 56 small correctness cases passed across 14 probed rows. Nsight captured
-generic Tensor Core instructions for the 12 eligible Tensor Core rows, and zero
-for the FP32 control and tested FP64 kernel. Follow-up profiling resolved the
-FP64 ambiguity: `sm__inst_executed_pipe_fp64_op_dmma.sum` records 16,384 DMMA
-instructions, matching the disassembly. The generic Tensor Core counter does
-not include those instructions. Native FP64 matrix execution is confirmed for
-that kernel; it remains outside the frozen 13-row performance cohort and needs
-a separately declared performance comparison.
-Counter evidence is specific to the captured kernel, not a claim that every
-library algorithm or every hardware mode was enumerated.
+The current shape comparisons contain validated Tensor Core GEMM rows only.
+Full-FP32 CUDA-core controls, register-only probes and the unexecuted FP64
+performance companion are separate comparisons. Supporting address, conversion,
+store and reduction instructions are permitted within a Tensor Core GEMM.
 
-The experiment-only Rust/Cargo harness uses the package's CUDA/cuBLASLt ABI.
-The initial inventory queries 263 descriptor configurations at two shapes
-(128×128×256 and 4096³), requesting 32 candidates under a 64 MiB workspace cap.
-It records every rejection and does not interpret library rejection as proof
-of absent hardware support. Ordinary output variants are inventoried; shape
-comparisons prefer FP32 output, with separate native FP16-accumulator/FP16-output,
-INT32-output integer and FP64 probe rows. No new package API is implied.
+Check the documented cuBLASLt datatype contract before execution, even when
+heuristics return candidates: TF32/BF16 output and FP16 inputs with FP32
+accumulation/BF16 output are excluded. Require validated complete GEMM and
+native instruction/counter evidence for every eligible row. FMA-only candidates
+are excluded; zero numerical flags on block-scaled modes require profiler
+attribution. FP64 attribution needs the specific DMMA counter because the
+generic Tensor Core counter does not include those instructions.
 
-Before timing, each eligible row checks every output of 128×128×256 and
-128×256×512 using both deterministic signed inputs and explicit zero/sign/finite
-edge inputs. Inputs derive from the same signed-uniform FP32 source for each
-shape: SplitMix64, A seed 42, B seed 137. Integer input instead uses [-7,7].
-Floating encoders round to nearest, ties to even. NVFP4 block-16 E4M3 scales
-cycle deterministically among 0.25, 0.5, 1 and 2; MXFP8 block-32 UE8M0 scales
-among 2^-8, 2^-7, 2^-6 and 2^-5. Scale storage uses NVIDIA's 128×4 tiled layout.
-These choices deliberately exercise varying finite scales; original-input
-quantization error is reported separately from GEMM error on decoded operands.
-Tensorwide FP8 scales are one. Setup, encoding and validation are untimed.
+The Rust harness consumes public `flops-ceiling` APIs through Cargo. Inventory
+records every descriptor/shape rejection, which does not prove absent hardware
+support. Before timing a new row, check every output at 128×128×256 and
+128×256×512, each with ordinary and finite edge inputs. Keep unresolved routes
+in [capabilities.json](capabilities.json).
 
-The separate register-operand native probes follow the
-[PTX MMA container layouts](https://docs.nvidia.com/cuda/archive/13.0.2/parallel-thread-execution/index.html#warp-level-matrix-instructions-mma):
-for `f8f6f4`/`mxf8f6f4`, E2M1 occupies bits 5:2 of each byte, while FP6
-occupies bits 5:0. Packed `mxf4nvf4` uses consecutive E2M1 nibbles. The native
-probe's initial E2M1 byte-padding bug was corrected independently of the GEMM
-encoders; the failed attempt remains archived and a CPU regression check covers
-the padded and packed layouts.
+## Inputs and numerical acceptance
 
-Acceptance rules, fixed before the first correctness run: integer outputs must
-equal the exact reference (all bounded sums fit INT32). Floating-point checks
-require all outputs finite, relative RMSE below the first limit below, and
-each sampled absolute error no larger than `relative*abs(reference) + rms*RMS`.
-The CPU reference accumulates decoded operands in FP64; TF32 uses original FP32
-inputs. Large performance cases check 256 distributed outputs plus all-output
-finiteness. No tolerance is relaxed after a failed candidate.
+For matched floating shapes, use the same signed-uniform FP32 source:
+SplitMix64, A seed 42, B seed 137. Integer input is bounded to [-7,7]. Floating
+encoders use nearest-even rounding. Tensorwide FP8 scales are one; NVFP4
+block-16 E4M3 scales vary deterministically over 0.25/0.5/1/2 and MXFP8 block-32
+UE8M0 scales over 2^-8/2^-7/2^-6/2^-5. Block-scale storage uses the 128×4 tiled
+layout. Record source-to-decoded quantization error separately from GEMM error.
+Setup, encoding and references are untimed.
+
+The CPU reference accumulates decoded operands in FP64; TF32 is compared with
+original FP32 inputs. Integer sums must match exactly and fit INT32. Floating
+outputs must all be finite, have relative RMSE below the first limit, and satisfy
+`absolute_error <= relative*abs(reference) + rms*reference_RMS` at every checked
+coordinate. Performance cases check 256 distributed references; preparation
+checks every output. Validate candidates before tuning and the selected result
+after measurement. Never relax a threshold to admit a failed candidate.
 
 | Arithmetic/output | Relative limit | RMS-scaled limit |
 | --- | ---: | ---: |
@@ -75,25 +55,60 @@ finiteness. No tolerance is relaxed after a failed candidate.
 | Native FP16 accumulation/output | 0.08 | 0.08 |
 | FP64 probe | 1e-11 | 1e-12 |
 
-The wider native FP16 threshold acknowledges reduced accumulation precision;
-record actual errors and keep this row separate from FP32 accumulation.
-All returned candidates are validated before tuning. FMA-only candidates are
-excluded from Tensor Core rows. Zero numerical flags on block-scaled modes
-require native-kernel/profiler evidence before performance eligibility. The
-FP64 descriptor probe likewise requires native Tensor Core execution evidence.
+Native FP16's wider threshold reflects its reduced accumulation precision;
+keep that row separate from FP32 accumulation. New sparse/binary or unsigned
+rows require declared metadata/reference rules before becoming timed GEMM rows.
+Register diagnostic container layouts follow the
+[PTX MMA specification](https://docs.nvidia.com/cuda/archive/13.0.2/parallel-thread-execution/index.html#warp-level-matrix-instructions-mma):
+E2M1 occupies bits 5:2 and FP6 bits 5:0 in mixed-width byte containers;
+packed `mxf4nvf4` uses consecutive E2M1 nibbles.
 
-After the failed first sweep, the numerical diagnostic established passing
-FP16 split-K choices at the original tolerance. Large-shape preflight then
-found analogous BF16 error. The revised search retains up to 32 original
-heuristics and adds legal split-K 2/4/8 variants with in-place output-type
-reduction for every floating row, deduplicated and checked against the 64 MiB
-workspace cap. INT8 retains the original search. All candidates still pass
-the original numerical criteria before tuning. Repeat the small checks and
-39 large/rectangular sampled checks before a fresh complete cohort; never pool
-it with the earlier stopped prefix. The original predictions are unchanged.
+## Tuning and measurement
 
-Predictions, final eligible rows and result counts must be frozen before any
-performance tuning. Use the current plan's bounded shapes and counts; the
-original 22-shape queue remains stopped. Retain three rounds, five trials,
-warmup and graph timing. Missing complete-GEMM implementations
-cannot be counted as measured modes by substituting register-only probes.
+| Setting | Common GEMM protocol |
+| --- | --- |
+| Workload | Device 0, column-major TN, alpha=1, beta=0; operands/allocations reused without a cache flush |
+| Candidate search | Up to 32 original cuBLASLt heuristics; legal split-K 2/4/8 in-place output-type reductions for floating rows, deduplicated and AlgoCheck-validated; original search for INT8 |
+| Workspace | 64 MiB cap; record actual use and rejected configurations |
+| Candidate timing | 10 warmup GEMMs, an untimed graph replay, then three 20-GEMM batches; choose the validated candidate with minimum median time |
+| Final timing | 100 warmups and one untimed measurement-graph replay, then five CUDA-event trials per case |
+| Batch length | 1000 GEMMs/trial when M, N and K are all <=3072; 100 otherwise |
+| Repetition | Three rounds with the comparison's frozen shape/mode order; fresh tuning per case unless the control explicitly fixes a saved descriptor |
+| Counting | 2MNK useful operations per GEMM; TFLOPS for floating arithmetic, TOPS for integer arithmetic; report per-GEMM latency and sample variability |
+| Telemetry | Temperature, utilization, power and SM clocks at trial boundaries and about once per second; unavailable readings stay unavailable |
+
+Compilation, initialization, encoding, transfers, allocation, tuning, graph
+construction, warmup, validation and telemetry queries are outside CUDA-event
+measurement. Timed GEMM includes its workspace/reduction operations. Record
+automatic-clock behavior and other GPU users; do not change clock/power/fan
+settings within a comparison or run competing GPU benchmarks.
+
+The original heuristic-only sweep predates the split-K search extension; its
+failed prefix stays separate. FP64 correctness/diagnostic settings use two
+warmups and one GEMM per tuning/final batch; its proposed performance cohort was
+cancelled. Neither exception changes the current Tensor Core comparison.
+
+## Confirmation, profiling and records
+
+The paired-output plan selects independent confirmation cases. Keep discovery
+and confirmation statistics separate; report round means and sample standard
+deviation. Retain every shape within 2% of the highest confirmation mean and
+every round winner. This is a descriptive leading-group rule, not a confidence
+interval. The original three-shape setup applies the rule locally without a
+separate confirmation phase.
+
+Profile selected algorithms only after throughput timing. Replay the exact
+saved descriptor with matching arithmetic, shape and device/library identity,
+backend compatibility and numerical checks; no retuning or silent fallback.
+Use three single-GEMM launches per selected-variant capture, preserving all
+kernels, supported counters, SASS and export status. Capture durations are
+diagnostic and cannot enter throughput rankings.
+
+Freeze jobs, predictions, policy and source/binary hashes before performance
+tuning. Stop a measurement queue at the first unsuccessful case; retain failed
+attempts and candidate exclusions. Store raw trials, commands, timestamps,
+telemetry and profiler evidence in unique external directories. Audit job/round
+coverage, numerical acceptance, rate/time arithmetic and required native evidence
+before reporting a ranking. Consolidate findings in the
+[single results report](../../docs/final-report.md); storage and journal rules
+are maintained in [AGENTS.md](AGENTS.md).

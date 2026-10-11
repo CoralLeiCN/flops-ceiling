@@ -1,68 +1,43 @@
 # GB10 GEMM shapes experiment
 
-Experiment ID: `GB10-GEMM-SHAPES-001`.
-Last reviewed with the user: 2026-10-10 (Europe/London).
-Status: revised on 2026-10-10 to use arithmetic intensity and compute/bandwidth
-balance and a Tensor Core-only comparison setup. Full-FP32 CUDA-core controls
-remain separate historical diagnostics. The expanded sweep stopped at the
-user's direction after 712 cases;
-no further large full-FP32, TF32 or FP64 cases will run. Small theory-guided
-controls and profiling completed (42 cases / 210 trials, 14 captures).
-The subsequent Tensor Core-only setup completed 108 cases / 540 trials across
-12 modes; all 102 selected configuration variants passed native-path profiling.
-This is a local three-shape comparison, not complete all-mode coverage.
-Split-K variants pass the unchanged numerical
-tolerance, and FP64 native DMMA attribution is resolved. No all-mode winner
-is established by the incomplete sweep. The 61 native register forms and the
-small rounding diagnostic were also checked; six forms lower to INT8 rather
-than directly executing the requested width. See the maintained results report.
+`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-11 (Europe/London).
 
-This is one experiment using the `flops-ceiling` package to investigate how
-GB10's hardware organization relates to GEMM shape and performance, propose
-best-performing shapes from that hardware model, and test those predictions. It is
-separate from the package's general purpose and implementation specification.
+This study asks how GB10's SM/core organization relates to GEMM performance,
+which shapes a hardware model predicts, and whether measurements support those
+predictions. Inventory, shape comparisons, output-format comparisons, numerical
+controls and profiling are parts of one experiment.
 
-- [intent.md](intent.md): why we are doing this and the questions to answer.
-- [spec.md](spec.md): scope, required evidence and completion criteria.
-- [plan.md](plan.md): the execution phases and measurement protocol.
-- [protocol.md](protocol.md): implemented input and validation rules.
-- [capabilities.json](capabilities.json): observed coverage and unresolved modes.
-- [theory-model.json](theory-model.json): explicit hardware, clock, rate and tile
-  assumptions for per-test theoretical calculations and measured comparisons.
-- [eligible-modes.json](eligible-modes.json) and [predictions.json](predictions.json):
-  frozen first-cohort modes and hardware-based shape predictions.
-- [fp64-predictions.json](fp64-predictions.json): the cancelled FP64 companion's
-  original prediction, preserved without claiming its measurements ran.
-- [harness/](harness/README.md): Rust driver and analysis commands.
-- [AGENTS.md](AGENTS.md): instructions for agents working on this experiment.
+The bounded Tensor Core and paired BF16/FP32-output comparisons are complete.
+The earlier broad sweep remains stopped; missing complete-GEMM modes and causal
+explanations remain explicit gaps. No further large full-FP32, TF32 or FP64 sweep
+is planned. See [execution status](plan.md#execution-status-and-bounds) for queue
+status and the [results report](../../docs/final-report.md) for findings.
 
-Inventory, implementation preparation, shape measurements, confirmation,
-profiling and synthesis are phases of this same experiment. A phase, datatype,
-trial or retry is not a new experiment. All artifacts and run records should
-carry the experiment ID and identify their phase and arithmetic mode.
+| Document | Owns |
+| --- | --- |
+| [intent.md](intent.md) | User's purpose, questions and scope |
+| [spec.md](spec.md) | Technical models, required evidence and completion criteria |
+| [plan.md](plan.md) | Comparisons, hypotheses, shape lists, ordering and status |
+| [protocol.md](protocol.md) | Common inputs, validation, tuning, timing and evidence rules |
+| [harness/README.md](harness/README.md) | Rust driver commands and execution flow |
+| [AGENTS.md](AGENTS.md) | Maintenance, provenance and journal instructions |
 
-## Workspace and package boundary
+[capabilities.json](capabilities.json) tracks observed and unresolved modes.
+[theory-model.json](theory-model.json) supplies explicit rate, clock and tile
+assumptions. The original [eligible modes](eligible-modes.json),
+[predictions](predictions.json) and cancelled [FP64 proposal](fp64-predictions.json)
+remain frozen evidence, not current run queues.
 
-The maintained workspace is `experiments/gb10-gemm-shapes/` in this Git
-repository. Version the intent, specification, plan, agent instructions and
-any experiment-specific Rust/Cargo drivers or analysis source here.
-
-The [package specification](../../docs/SPEC.md)
-and API guides describe implemented reusable behavior. This experiment's
-requirements do not automatically become the package's scope or roadmap.
-Record the actual revision and source used for execution.
+The versioned workspace holds study policy, documents and Rust drivers. Reusable
+execution and analysis come from the package's public Cargo APIs; their
+[implementation boundary](../../docs/reusable-gemm-design.md) and
+[package scope](../../docs/SPEC.md) remain separate from this study's questions.
 
 Raw measurements, generated analysis, profiler captures and append-only journals
-stay outside Git at
-`/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/`
-on the measurement host. Keep each raw attempt in a unique UTC-timestamped
-`runs/` directory there, with journal records under
-`journals/dgx-spark/<precision>/`, README indexes and RUN IDs. The external
-evidence directory contains the new inventory and validation attempts.
-Local build and output directories are ignored.
-The Git-tracked files here are the maintained experiment documents.
-
-Verified findings will be summarized in the package's existing
-[single results report](../../docs/final-report.md)
-under this experiment ID, with links to this workspace's evidence. Existing
-measurements remain historical references; they are not runs of this experiment.
+live outside Git at
+`/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/`.
+Each attempt has a unique UTC-stamped `runs/` directory; journals use
+`journals/dgx-spark/<precision>/` with indexed RUN IDs. Keep observed results in
+the single report, organized by the question tested. Cohorts with different
+arithmetic, timing or cache conditions retain their identity even when their
+shared methods are described together.

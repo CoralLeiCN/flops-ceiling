@@ -1,13 +1,13 @@
 # Experiment specification: GB10 GEMM shapes
 
 Experiment ID: `GB10-GEMM-SHAPES-001`.
-Status: prospective requirements; not a description of implemented package APIs.
+Maintained design and coverage requirements; execution status is in the plan.
 Purpose: answer the questions in [intent.md](intent.md) through one experiment.
 The measurement procedure is maintained in [plan.md](plan.md).
 
 This specification develops the technical approach to the user's stated intent.
-The diagnostic questions and controls below are design proposals, not additional
-user-stated goals. Keep technical elaboration here and execution steps in the plan.
+Agent-proposed hypotheses and controls develop that purpose; they are not
+additional user goals. The plan records which have run or remain proposals.
 
 ## Required answers and evidence
 
@@ -48,20 +48,11 @@ on this host; unexposed DRAM counters remain unavailable. Use measured traffic
 at the named hierarchy level, and sum any reduction kernels before interpreting
 intensity. The allocated 64 MiB workspace cap is not automatically traffic.
 
-For full FP32, the conditional compute bound is `6144 * 2 * SM_clock_Hz`
-for one FMA per CUDA core per cycle. Tensor Core and FP64 rates require their
-own native instruction evidence and rate assumptions. Historical register
-throughput can calibrate a provisional roofline, with its date, workload,
-precision and clock limitations stated; it is not a published hardware peak.
-Do not infer every precision's rate from the conditional 192 Tensor Core count
-or from the advertised sparse FP4 rate.
-
 ### Calculations accompanying each GEMM test
 
-The user's requested theoretical calculations are implemented by the experiment
-harness using [theory-model.json](theory-model.json). New `tensor-plan` output
-includes the model and a calculation for every candidate before timing;
-`tensor-theory` joins the same calculations to existing validated results.
+[theory-model.json](theory-model.json) supplies the harness's explicit assumptions.
+Shape plans freeze the model and per-candidate calculations before timing;
+`tensor-theory` joins them to existing validated results.
 Applying a model after measurement is labeled retrospective interpretation,
 not a replacement for the original prediction.
 
@@ -117,23 +108,12 @@ bottleneck, not a unique optimum. A larger K can improve intensity while also
 lengthening accumulation or causing extra traffic. Report latency separately
 from throughput; larger work does not imply lower TFLOPS.
 
-Proposing a best-performing shape from GB10's SM and CUDA-core specifications,
-then checking that proposal with measurements, is part of the user's intent.
-The following modeling method is a design proposal.
-
 For each arithmetic mode, nominate a best M×N×K within the declared search
 bounds before new performance tuning or measurement. Show how the 48 SMs and
 the relevant execution resources inform that choice. State assumed tile
 geometry, resident blocks per SM, split-K, alignment, K-depth and memory
 footprint. If those assumptions leave candidates tied, record a tied set and
 the unresolved factor rather than inventing a unique prediction.
-
-SM count informs work distribution; CUDA-core count informs the full FP32
-compute model. Tensor Core modes need their own instruction throughput and
-resource model, not a rate inferred from CUDA-core count. Counts alone do not
-determine the kernel's tile size or the best K. Use the
-[NVIDIA GEMM model](https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html)
-for tiling/wave reasoning, with GB10-specific assumptions made explicit.
 
 Keep the original prediction and any historical results used to form it visible.
 Compare it with the best measured shape and confirmation results, including
@@ -176,8 +156,8 @@ or FP32 C/D, not BF16. Record the BF16-output alternatives as unsupported
 library contracts even if heuristics return candidates. Check this contract
 before execution. Numerical thresholds are unchanged.
 
-The agent's proposed bounded search compares nearby scheduling waves, a warm
-cache candidate, a longer-K rectangle, and the earlier three square controls.
+The bounded search in the plan compares nearby scheduling waves, cache footprints,
+a longer-K rectangle and the earlier square controls.
 Changing output size changes traffic, cache footprint and available algorithms;
 do not describe a tuned output comparison as an isolated store-bandwidth effect.
 Generate theory for every candidate before timing. Keep the conditional
@@ -209,19 +189,21 @@ legal A/B pairs, accumulator variants, scale formats/block sizes and sparsity
 against the installed toolchain and device. A native instruction must be
 distinguished from emulation, scalar execution and unsupported library layouts.
 
-| Family to resolve | Variants to inventory | Package capability at design time |
-| --- | --- | --- |
-| TF32 | FP32 storage, TF32 multiplication, FP32 accumulation | cuBLASLt GEMM implemented |
-| FP16 | FP32 and native FP16 accumulation where supported | GEMM missing |
-| BF16 | Supported accumulator/output combinations | FP32 accumulation/BF16 output implemented |
-| FP8 | E4M3, E5M2, legal ordered A/B pairs and accumulator variants | E4M3×E4M3, FP32 accumulation/BF16 output implemented |
-| FP6 | E2M3, E3M2 and legal mixed low-bit pairs | Missing; device/library route requires verification |
-| FP4 | Unscaled E2M1 where supported | Unscaled GEMM missing |
-| Scaled floating point | MXFP8, MXFP6, MXFP4, NVFP4; legal pairs and distinct scale/block layouts | NVFP4 GEMM implemented; MXFP4 register probe only |
-| INT8 / UINT8 | Signed, unsigned and legal mixed pairs, INT32 accumulation | GEMM missing |
-| INT4 / UINT4 | Native signed/unsigned and mixed pairs if supported | Missing; capability unresolved |
-| Binary operations | Native AND/XOR-popcount forms if supported | Missing; separate operation semantics |
-| FP64 Tensor Core arithmetic | Native GB10 support must be established | Unresolved; scalar/emulated FP64 does not qualify |
+| Family | Variants requiring coverage evidence |
+| --- | --- |
+| TF32 | FP32 storage, TF32 multiplication, FP32 accumulation |
+| FP16 / BF16 | Supported accumulator/output combinations, including native FP16 accumulation |
+| FP8 | E4M3/E5M2, legal ordered A/B pairs and accumulator variants |
+| FP6 / unscaled FP4 | E2M3/E3M2/E2M1 and legal mixed low-bit pairs |
+| Scaled floating point | MXFP8/MXFP6/MXFP4/NVFP4; distinct scale/block layouts and legal pairs |
+| INT8 / UINT8 | Signed, unsigned and mixed pairs with INT32 accumulation |
+| INT4 / UINT4 | Direct native width versus compiler widening |
+| Binary | AND/XOR-popcount semantics and native versus lowered execution |
+| FP64 | Specific DMMA attribution plus separately validated complete-GEMM timing |
+
+Current observations are maintained in [capabilities.json](capabilities.json)
+and the [results report](../../docs/final-report.md#hardware-inventory-and-native-arithmetic);
+package implementation status is defined in [SPEC.md](../../docs/SPEC.md).
 
 Each registry entry records hardware evidence, library exposure, backend/layout,
 implementation status and probe outcome. Classify unsupported modes with
@@ -252,32 +234,15 @@ and run count before timing; it does not create a second experiment.
 
 ## Boundary with the reusable package
 
-The agreed target is for this experiment to consume the `flops-ceiling` package
-through a normal Cargo dependency and public Rust APIs. Reusable execution,
-encoding, validation, tuning, timing, replay and shared analysis mechanisms
-belong in the package. The experiment owns research questions, mode selection,
-shape lists, ordering, numerical/timing policy, confirmation rules, orchestration
-and interpretation. Shared code must not depend on this workspace or its identity.
+The harness consumes public `flops-ceiling` APIs through Cargo. The
+[shared design](../../docs/reusable-gemm-design.md) defines ownership of execution,
+encoding, timing, replay, process/profiler handling and shared analysis. The study
+owns research questions, cohorts, shapes, numerical/timing policy, confirmation
+rules and interpretation; its protocol is not a package default.
 
-The harness now consumes the shared engine, inventory, numerical diagnostics,
-probe execution and analysis utilities described in the
-[implemented GEMM design](../../docs/reusable-gemm-design.md). Backward
-compatibility was explicitly not required: use new package records for saved
-replay and preserve historical artifacts with their frozen implementation.
-The experiment keeps its frozen policies in `harness/src/engine.rs`, with
-research probe generation and diagnostic hypotheses local. Package defaults
-are not the experiment's protocol.
-
-The harness also consumes package process/telemetry ownership, profiler command
-construction and exports, cohort aggregation/auditing, replay evidence matching,
-statistics and encoded footprints. It supplies timing requirements from its
-execution policy and owns host/container configuration, evidence thresholds,
-phase queues and report interpretation. See the
-[shared workflow APIs](../../docs/reusable-gemm-design.md#shared-workflow).
-
-Version experiment-specific code and requirements here, and document reusable
-implemented behavior in the package specification. This boundary does not
-replace the package's general purpose with the study's questions.
+Use current package records for saved replay and preserve historical artifacts
+with their frozen implementation. Backward compatibility was not required.
+Version study documents/source here and package behavior under `docs/`.
 
 ## Completion and outputs
 
@@ -287,13 +252,13 @@ square/rectangular shapes with variability, and an explanation supported by
 kernel/profiler evidence. Explicitly list unresolved
 support or causal questions rather than claiming they were answered.
 
-Complete the planned phases under the same experiment ID. Preserve repeated
-runs and diagnostic captures as evidence within that experiment. Close the
-bounded study with its findings and limitations; any suggested expansion is
-an unexecuted recommendation until incorporated into its documented scope.
+Consolidate comparisons that test the same question under one description of
+their shared setup. Keep any different arithmetic, output, backend, timing,
+cache conditions and repetitions explicit, and retain original evidence links.
+A shared description does not authorize pooling trials or treating a cancelled
+queue as executed. Future expansion remains a proposal until incorporated into
+the plan before execution.
 
-Keep raw measurements, generated analysis, profiler captures and journals in
-the external archive identified in [README.md](README.md). Consolidate verified
-conclusions into the existing [package results report](../../docs/final-report.md),
-with the experiment ID and evidence location. Do not create a competing results
-report in the package. Existing benchmark results retain their original identity.
+Publish findings only in the [maintained results report](../../docs/final-report.md).
+The [workspace index](README.md) identifies the external archive; [AGENTS.md](AGENTS.md)
+defines provenance and append-only journal requirements.
