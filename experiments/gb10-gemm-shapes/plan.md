@@ -34,12 +34,20 @@ do not change tolerances to admit the rejected algorithms. See the
 
 ## Questions and controlled comparisons
 
-### Package integration, implemented 2026-10-11
+### Shared GEMM engine integration, implemented 2026-10-11
 
 Both consumers now use the package's public Cargo API and one GEMM engine.
 The [implementation boundary](../../docs/reusable-gemm-design.md) assigns mode
 selection, shape lists, hypotheses, seeds, scale patterns, tolerances and
 repetition rules to this experiment. Backward compatibility is not required.
+
+The surrounding workflow still contains reusable mechanisms, as recorded in
+the [remaining-source audit](../../docs/reusable-gemm-design.md#remaining-mixed-infrastructure).
+Proposed next consolidation: separate process/telemetry/profiler plumbing,
+record aggregation and evidence matching from caller-supplied study rules;
+reuse package statistics and centralize footprint calculations. These further
+extractions have not yet been implemented. Keep shapes, cohorts, hypotheses,
+acceptance thresholds and interpretation in this workspace.
 
 Migration verification is separate from the completed performance cohort:
 compare all 20 implemented rows at 128×128×256 and 128×256×512 with ordinary

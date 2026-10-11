@@ -10,7 +10,8 @@ Use one experiment, versioned in this repository and separate from the
 3. What best-performing GEMM shape can we propose from the SM and CUDA-core
    specifications, and do measurements support that proposal?
 
-Execute this experiment through the reusable public APIs of the `flops-ceiling` package.
+Consolidate reusable benchmarking mechanisms in `flops-ceiling` and execute this
+experiment through its public APIs; keep the study's research choices here.
 Start with all GB10-supported Tensor Core modes, including integer and scaled variants.
 In one comparison setup, compare only data types whose GEMM uses Tensor Cores;
 keep full-FP32 CUDA-core measurements outside that comparison.

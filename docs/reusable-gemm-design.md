@@ -5,6 +5,7 @@ consume one configurable GEMM engine in `flops_ceiling::gemm`. The experiment
 has a normal Cargo path dependency; it no longer includes private bindings or
 owns a second GEMM engine. Backward compatibility was explicitly not required.
 The old `BenchmarkConfig` and root-level GEMM entry points have been removed.
+This completes the shared execution engine, not the entire workflow separation.
 
 ## Ownership
 
@@ -49,6 +50,27 @@ same inputs, resources, validation, selection and measurement path as cuBLASLt.
 
 Native Tensor Core attribution still requires separate profiler evidence.
 Configuration and numerical implementation flags alone do not establish it.
+
+## Remaining mixed infrastructure
+
+A source audit on 2026-10-11 found 3,694 Rust lines still in the experiment
+harness. They are not all experiment-specific. The ownership table above is
+the intended boundary; these mechanisms still need further separation:
+
+| Current source | Reusable mechanism still local | Study choices to retain |
+| --- | --- | --- |
+| [run.rs](../experiments/gb10-gemm-shapes/harness/src/run.rs) | Child-process logs/exit records, telemetry process lifetime, duplicated profiler command construction | Queues, phase ordering, artifact locations, image/tool paths and capture settings |
+| [analysis.rs](../experiments/gb10-gemm-shapes/harness/src/analysis.rs) | Record loading/grouping, operation/time consistency checks, Nsight export invocation | Required rounds/trials, confirmation membership and interpretation |
+| [tensor.rs](../experiments/gb10-gemm-shapes/harness/src/tensor.rs) | Descriptor deduplication and matching measurements to replay evidence | Which rows require native evidence, counters and capture counts |
+| [outputs.rs](../experiments/gb10-gemm-shapes/harness/src/outputs.rs), [roofline.rs](../experiments/gb10-gemm-shapes/harness/src/roofline.rs), [theory.rs](../experiments/gb10-gemm-shapes/harness/src/theory.rs) | Repeated byte/scale-footprint formulas and statistics, despite existing package statistics | Output pairing, shapes, hardware assumptions and prediction rules |
+| [native.rs](../experiments/gb10-gemm-shapes/harness/src/native.rs) | Compiler invocation and capture of tool output/status | Instruction cases, generated probes, expected values and rounding hypotheses |
+
+Further extraction is proposed, not implemented by this audit. Generic checks
+can accept the experiment's explicit protocol rather than embedding three rounds,
+five trials or its 2% leading-group rule. The remaining `engine.rs` is a
+100-line policy adapter calling the package, not another execution engine.
+The hardcoded study plans and historical diagnostic interpretation legitimately
+remain local. Moving entire modules would also move those research decisions.
 
 ## Evidence and scope
 
