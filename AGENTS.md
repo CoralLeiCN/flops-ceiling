@@ -24,8 +24,8 @@ benchmarking and experiment-journal guidance for this repository's scope.
   the package's purpose or defaults with an experiment's research questions.
 - Put reusable benchmarking mechanisms in the package and have experiment
   drivers consume public Rust APIs through Cargo. Keep study-specific policies
-  in the experiment; follow `docs/reusable-gemm-design.md` for the proposed
-  consolidation of the existing duplicated implementations.
+  in the experiment; follow `docs/reusable-gemm-design.md` for the implemented
+  shared execution and analysis boundary.
 - The GB10 hardware-to-GEMM-shape study is one experiment,
   `GB10-GEMM-SHAPES-001`, maintained in this Git repository at
   `experiments/gb10-gemm-shapes/`, separately from the reusable package.

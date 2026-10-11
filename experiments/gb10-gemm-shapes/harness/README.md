@@ -1,8 +1,10 @@
 # Experiment harness
 
-Rust/Cargo driver for `GB10-GEMM-SHAPES-001`. It uses the parent package's
-private CUDA/cuBLASLt ABI and has its own mode, input, validation and run logic.
-It does not add public package APIs. Build from the repository root:
+Rust/Cargo driver for `GB10-GEMM-SHAPES-001`. It consumes `flops-ceiling` through a Cargo path dependency and public APIs.
+The package owns GEMM execution, encoding, validation, timing, replay and shared
+analysis; this driver owns study policy, jobs, diagnostics and interpretation.
+Saved replay requires records from the current package API; historical evidence
+retains its frozen implementation. Build from the repository root:
 
 ```sh
 cargo build --release --offline --locked --manifest-path experiments/gb10-gemm-shapes/harness/Cargo.toml

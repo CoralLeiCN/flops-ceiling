@@ -34,22 +34,21 @@ do not change tolerances to admit the rejected algorithms. See the
 
 ## Questions and controlled comparisons
 
-### Package integration, proposed 2026-10-11
+### Package integration, implemented 2026-10-11
 
-The user wants reusable capabilities in `flops-ceiling` and this experiment to
-consume the package. The current harness has not yet been migrated. Follow the
-[proposed API and migration design](../../docs/reusable-gemm-design.md): define
-configuration/records, consolidate one GEMM core, migrate the Cargo consumer
-including inventory/diagnostic dependencies, then extract selected analysis
-utilities. Keep the experiment's shape lists, hypotheses and frozen policies
-here. Update the package's implemented specification only as features land.
+Both consumers now use the package's public Cargo API and one GEMM engine.
+The [implementation boundary](../../docs/reusable-gemm-design.md) assigns mode
+selection, shape lists, hypotheses, seeds, scale patterns, tolerances and
+repetition rules to this experiment. Backward compatibility is not required.
 
-Before changing execution, preserve the existing frozen binaries and evidence.
-Check encoding, references, validation decisions, timing boundaries and saved
-algorithm compatibility against that baseline. Declare small correctness/replay
-verification for the implemented rows before GPU work; do not rerun the full
-shape search or enlarge high-precision sweeps just to validate extraction.
-Migration verification is separate from the completed performance cohort.
+Migration verification is separate from the completed performance cohort:
+compare all 20 implemented rows at 128×128×256 and 128×256×512 with ordinary
+and edge inputs; compare bytes, scales and references with the frozen source;
+then check saved replay, bounded timing, diagnostics and profiler integration.
+Keep the historical binaries and artifacts intact. Do not rerun the full shape
+search or enlarge high-precision sweeps for this refactor. Verification evidence
+and any observed failures belong in the maintained results report and external
+journal, not new performance-winner tables.
 
 ### BF16/FP32 output and shape gap, declared 2026-10-10
 

@@ -259,21 +259,18 @@ belong in the package. The experiment owns research questions, mode selection,
 shape lists, ordering, numerical/timing policy, confirmation rules, orchestration
 and interpretation. Shared code must not depend on this workspace or its identity.
 
-The current harness still implements substantial parallel infrastructure and
-includes private package bindings directly. The
-[reusable GEMM design](../../docs/reusable-gemm-design.md) proposes the migration;
-it is not implemented by this specification. Consolidate both callers onto one
-configurable execution core while preserving their different input and timing
-policies. Keep research probe generation and diagnostic hypotheses local, with
-shared execution facilities supplied by the package where needed.
+The harness now consumes the shared engine, inventory, numerical diagnostics,
+probe execution and analysis utilities described in the
+[implemented GEMM design](../../docs/reusable-gemm-design.md). Backward
+compatibility was explicitly not required: use new package records for saved
+replay and preserve historical artifacts with their frozen implementation.
+The experiment keeps its frozen policies in `harness/src/engine.rs`, with
+research probe generation and diagnostic hypotheses local. Package defaults
+are not the experiment's protocol.
 
-Version experiment-specific code and requirements in this workspace. Make
-package extraction changes separately reviewable and document implemented
-behavior in the package spec as it lands. This changes the implementation
-boundary without replacing the package's general purpose with this study.
-
-Do not represent this specification as an already supported package API or
-automatically broaden package defaults because the experiment needs a mode.
+Version experiment-specific code and requirements here, and document reusable
+implemented behavior in the package specification. This boundary does not
+replace the package's general purpose with the study's questions.
 
 ## Completion and outputs
 

@@ -7,24 +7,42 @@ specifications and plans are versioned separately in
 [experiment workspaces](../experiments/gb10-gemm-shapes/README.md) within this
 repository. Raw measurements and journals remain in the external artifact archive.
 
-The [reusable GEMM design](reusable-gemm-design.md) proposes consolidating the
-package and experiment execution infrastructure behind public APIs. That migration
-is not implemented yet; the behavior below remains the current package contract.
+The [shared GEMM design](reusable-gemm-design.md) describes the implemented
+package/experiment boundary. There is one GEMM engine, used through public Cargo
+APIs by both the package CLI and the experiment. Backward compatibility with the
+previous GEMM Rust API and result schema is not provided.
 
 ## Benchmark scope
 
-- The GEMM API measures complete matrix multiplication, with numerical
-  validation and explicit timing boundaries. Both cuBLASLt and the optional
-  Rust cuTile backend support BF16, FP8 E4M3, NVFP4 and FP32. FP32 has FP32
-  output; the other inputs use BF16 output. All accumulate in FP32.
-  cuBLASLt additionally supports explicit TF32 multiplication with FP32
-  storage/accumulation/output, matched FP32 inputs, validation against original
-  inputs, and algorithm flags verifying the advertised TF32 Tensor Core
-  implementation (not profiler counters). TF32 is
-  not implemented for cuTile or the register API.
-- Every precision shares tuning, graph/stream timing, structured artifacts,
-  telemetry and optional Nsight capture. Full FP32 is never labeled TF32;
-  cuBLASLt uses its pedantic FP32 compute mode.
+- `gemm::Config` independently selects input encodings, compute mode, output,
+  scaling, seeds, scale patterns, validation limits, tuning and timing counts.
+  Complete GEMM uses column-major TN views, alpha=1, beta=0 and useful work
+  `2*M*N*K`. Floating-point rates are TFLOPS; integer rates are TOPS.
+- The cuBLASLt execution/encoding path covers full FP32, TF32, FP64, FP16,
+  BF16, FP8 E4M3/E5M2, mixed FP8 operands, NVFP4, mixed FP4/FP8 block scales,
+  and bounded INT8/INT32. FP32, FP16, BF16, FP64 and INT32 outputs are represented
+  independently; valid combinations depend on the backend. The invalid
+  TF32/BF16-output and FP16/BF16-output combinations are rejected before launch.
+  Inventory-only datatype/scale enum values do not imply implemented encoders
+  or hardware support.
+- cuTile supports full FP32 with FP32 output and BF16/E4M3/NVFP4 with BF16
+  output. It shares the GEMM engine's resources, encoding, validation and timing.
+  Unsupported cuTile combinations return an error.
+- Full FP32 uses pedantic cuBLASLt computation; TF32 is a distinct compute mode
+  with FP32 storage/accumulation/output and checked algorithm flags. Flags are
+  candidate filters, not profiler evidence of native Tensor Core execution.
+- Tuning retains heuristic and legal split-K candidates, validates before
+  timing, and selects the minimum median. Checked saved replay never retunes;
+  shape transfer requires an explicit option. Graph and stream measurement,
+  correctness-only execution, telemetry and profiler ranges are shared.
+- References sum decoded inputs in FP64; INT32 output requires exact sampled
+  agreement. FP64 source values are generated from FP32, so these checks do not
+  establish numerical behavior over the entire FP64 range. Raw rates exclude
+  input generation, quantization, transfers and validation.
+- Public diagnostics inspect saved GEMM outputs and execute caller-authored
+  instruction probes with owned GPU resources. Statistics, Nsight CSV decoding,
+  unit conversion, conditional roofline and tile/wave calculations are reusable;
+  callers supply hardware assumptions and interpret the evidence.
 - The separate register API measures repeated BF16, FP8 E4M3 and FP4 tensor
   instructions, plus full FP32 scalar FMA on CUDA cores. Tensor modes support
   dense and structured 2:4 sparsity; FP32 supports dense only. NVFP4 UE4M3

@@ -4,9 +4,6 @@
 use std::ffi::{c_char, c_int, c_void};
 pub type Handle = *mut c_void;
 
-pub const CUBLAS_COMPUTE_32F: c_int = 68;
-pub const CUBLAS_COMPUTE_32F_PEDANTIC: c_int = 69;
-pub const CUBLAS_COMPUTE_32F_FAST_TF32: c_int = 77;
 pub const CUBLASLT_ALGO_CAP_NUMERICAL_IMPL_FLAGS: c_int = 15;
 pub const CUBLASLT_NUMERICAL_IMPL_FLAGS_TENSOR_OP_MASK: u64 = 0xfe;
 pub const CUBLASLT_NUMERICAL_IMPL_FLAGS_ACCUMULATOR_32F: u64 = 0x02 << 8;
@@ -28,7 +25,7 @@ pub struct Heuristic {
 }
 
 unsafe extern "C" {
-    pub fn cudaGetErrorString(code: c_int) -> *const c_char;
+    pub fn cudaDeviceSynchronize() -> c_int;
     pub fn cudaGetDevice(device: *mut c_int) -> c_int;
     pub fn cudaSetDevice(device: c_int) -> c_int;
     pub fn cudaDeviceGetAttribute(value: *mut c_int, attribute: c_int, device: c_int) -> c_int;

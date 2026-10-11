@@ -287,20 +287,7 @@ pub fn fixed(source: &Path, out: &Path) -> Result<()> {
     Ok(())
 }
 
-fn metric_si(m: &Value, name: &str) -> Result<f64> {
-    let v = &m[name];
-    let scale = match v["unit"].as_str().ok_or("metric unit missing")? {
-        "byte" | "s" | "%" | "inst" | "block" | "" => 1.0,
-        "Kbyte" => 1e3,
-        "Mbyte" => 1e6,
-        "Gbyte" => 1e9,
-        "ns" => 1e-9,
-        "us" => 1e-6,
-        "ms" => 1e-3,
-        unit => return Err(format!("unhandled metric unit {unit}")),
-    };
-    Ok(v["number"].as_f64().ok_or("numeric metric missing")? * scale)
-}
+use flops_ceiling::analysis::metric_si;
 
 /// Join audited unprofiled rates with separately captured traffic, preserving scope.
 pub fn analyze(root: &Path, out: &Path) -> Result<()> {

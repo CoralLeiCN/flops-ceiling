@@ -1,29 +1,7 @@
 //! Native capability probes, distinct from complete GEMM shape measurements.
 use super::*;
-use std::{ffi::CString, process::Command};
-#[link(name = "cuda")]
-unsafe extern "C" {
-    fn cuModuleLoad(module: *mut Handle, path: *const std::ffi::c_char) -> i32;
-    fn cuModuleUnload(module: Handle) -> i32;
-    fn cuModuleGetFunction(
-        function: *mut Handle,
-        module: Handle,
-        name: *const std::ffi::c_char,
-    ) -> i32;
-    fn cuLaunchKernel(
-        f: Handle,
-        gx: u32,
-        gy: u32,
-        gz: u32,
-        bx: u32,
-        by: u32,
-        bz: u32,
-        shared: u32,
-        stream: Handle,
-        params: *mut Handle,
-        extra: *mut Handle,
-    ) -> i32;
-}
+use flops_ceiling::gemm::inputs;
+use std::process::Command;
 #[derive(Clone, Serialize, Deserialize)]
 struct Probe {
     a: String,
@@ -278,7 +256,6 @@ pub fn execute(compiled: &Path, out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
     run::write(&out.join("device.json"), &device()?)?;
     let records = run::read(&compiled.join("compilation.json"))?;
-    let buffer = Buffer::new(32 * 4 * 4)?;
     let mut results = vec![];
     for r in records
         .as_array()
@@ -288,61 +265,22 @@ pub fn execute(compiled: &Path, out: &Path) -> Result<()> {
     {
         let p: Probe = serde_json::from_value(r["probe"].clone()).map_err(|e| e.to_string())?;
         let path = Path::new(r["directory"].as_str().unwrap()).join("probe.cubin");
-        let name = CString::new(path.to_string_lossy().as_bytes()).unwrap();
-        let module = Object::new(
-            |m| unsafe { cuModuleLoad(m, name.as_ptr()) },
-            cuModuleUnload,
-            "module load",
-        )?;
-        let mut function = null_mut();
-        let entry = CString::new("probe").unwrap();
-        check(
-            unsafe { cuModuleGetFunction(&mut function, module.ptr, entry.as_ptr()) },
-            "probe function",
-        )?;
         let mut probes = vec![];
         for case in 0..3 {
-            let (mut values, increment) = controls(&p, case);
+            let (values, increment) = controls(&p, case);
             for repeat in 0..3 {
-                check(
-                    unsafe { cudaMemsetAsync(buffer.ptr, 255, buffer.len, null_mut()) },
-                    "probe poison",
-                )?;
-                check(unsafe { cudaStreamSynchronize(null_mut()) }, "probe sync")?;
-                let mut ptr = buffer.ptr;
-                let mut params = vec![(&mut ptr as *mut Handle).cast()];
-                for value in &mut values {
-                    params.push((value as *mut u32).cast());
-                }
-                if case == 0 && repeat == 0 {
-                    check(unsafe { cudaProfilerStart() }, "probe profiler start")?;
-                }
-                let status = unsafe {
-                    cuLaunchKernel(
-                        function,
-                        1,
-                        1,
-                        1,
-                        32,
-                        1,
-                        1,
+                // SAFETY: this study's generated entry writes exactly 128 words
+                // and declares output plus four u32 parameters.
+                let output = unsafe {
+                    flops_ceiling::probe::run_u32(
                         0,
-                        null_mut(),
-                        params.as_mut_ptr(),
-                        null_mut(),
+                        &path,
+                        "probe",
+                        128,
+                        &values,
+                        case == 0 && repeat == 0,
                     )
-                };
-                let sync = unsafe { cudaStreamSynchronize(null_mut()) };
-                if case == 0 && repeat == 0 {
-                    check(unsafe { cudaProfilerStop() }, "probe profiler stop")?;
-                }
-                check(status, "native launch")?;
-                check(sync, "native synchronize")?;
-                let mut output = vec![0_u32; 128];
-                check(
-                    unsafe { cudaMemcpy(output.as_mut_ptr().cast(), buffer.ptr, buffer.len, 2) },
-                    "native output",
-                )?;
+                }?;
                 let expected = (0..128)
                     .map(|i| {
                         if p.float() {
@@ -527,19 +465,7 @@ pub fn rounding_execute(compiled: &Path, out: &Path) -> Result<()> {
     }
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
     run::write(&out.join("device.json"), &device()?)?;
-    let buffer = Buffer::new(512)?;
-    let path = CString::new(compiled.join("probe.cubin").to_string_lossy().as_bytes()).unwrap();
-    let module = Object::new(
-        |m| unsafe { cuModuleLoad(m, path.as_ptr()) },
-        cuModuleUnload,
-        "rounding module",
-    )?;
-    let mut function = null_mut();
-    let name = CString::new("probe").unwrap();
-    check(
-        unsafe { cuModuleGetFunction(&mut function, module.ptr, name.as_ptr()) },
-        "rounding function",
-    )?;
+    let path = compiled.join("probe.cubin");
     let mut cases = vec![(0_f32, 1_f32, 2_f32), (0., -1., 2.)];
     for c in [1.5, -1.5] {
         for numerator in [-3., -1., 1., 3.] {
@@ -547,9 +473,9 @@ pub fn rounding_execute(compiled: &Path, out: &Path) -> Result<()> {
         }
     }
     let mut results = vec![];
-    for (i, (mut c, a, b)) in cases.into_iter().enumerate() {
-        let mut pa = inputs::to_half(a) as u32;
-        let mut pb = inputs::to_half(b) as u32;
+    for (i, (c, a, b)) in cases.into_iter().enumerate() {
+        let pa = inputs::to_half(a) as u32;
+        let pb = inputs::to_half(b) as u32;
         if inputs::half(pa as u16) != a || inputs::half(pb as u16) != b {
             return Err("probe input not exact half".into());
         }
@@ -562,50 +488,21 @@ pub fn rounding_execute(compiled: &Path, out: &Path) -> Result<()> {
         };
         let mut repeats = vec![];
         for repeat in 0..3 {
-            check(
-                unsafe { cudaMemsetAsync(buffer.ptr, 255, buffer.len, null_mut()) },
-                "rounding poison",
-            )?;
-            check(
-                unsafe { cudaStreamSynchronize(null_mut()) },
-                "rounding sync",
-            )?;
-            let mut ptr = buffer.ptr;
-            let mut params: Vec<Handle> = vec![
-                (&mut ptr as *mut Handle).cast(),
-                (&mut pa as *mut u32).cast(),
-                (&mut pb as *mut u32).cast(),
-                (&mut c as *mut f32).cast(),
-            ];
-            if i == 5 && repeat == 0 {
-                check(unsafe { cudaProfilerStart() }, "rounding profiler start")?;
-            }
-            let status = unsafe {
-                cuLaunchKernel(
-                    function,
-                    1,
-                    1,
-                    1,
-                    32,
-                    1,
-                    1,
+            // SAFETY: generated rounding entry uses output plus three u32
+            // parameter words and writes exactly 128 f32 values.
+            let output = unsafe {
+                flops_ceiling::probe::run_u32(
                     0,
-                    null_mut(),
-                    params.as_mut_ptr(),
-                    null_mut(),
+                    &path,
+                    "probe",
+                    128,
+                    &[pa, pb, c.to_bits()],
+                    i == 5 && repeat == 0,
                 )
-            };
-            let sync = unsafe { cudaStreamSynchronize(null_mut()) };
-            if i == 5 && repeat == 0 {
-                check(unsafe { cudaProfilerStop() }, "rounding profiler stop")?;
-            }
-            check(status, "rounding launch")?;
-            check(sync, "rounding synchronize")?;
-            let mut output = vec![0_f32; 128];
-            check(
-                unsafe { cudaMemcpy(output.as_mut_ptr().cast(), buffer.ptr, buffer.len, 2) },
-                "rounding download",
-            )?;
+            }?
+            .into_iter()
+            .map(f32::from_bits)
+            .collect::<Vec<_>>();
             if i < 2 && output.iter().any(|v| *v as f64 != exact) {
                 run::write(
                     &out.join("mapping-failure.json"),

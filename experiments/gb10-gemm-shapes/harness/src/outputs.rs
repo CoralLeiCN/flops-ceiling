@@ -36,15 +36,7 @@ mod tests {
 }
 
 pub(crate) fn output_contract(m: &Mode) -> Result<()> {
-    // CUDA 13.0 cuBLASLt table 1: FAST_TF32 uses FP32 A/B/C/D;
-    // FP16 A/B with FP32 compute permits FP16 or FP32 C/D, not BF16.
-    // Heuristic availability did not reject the invalid TF32/BF16 row.
-    if (m.compute == 77 && (m.a != 0 || m.b != 0 || m.output != 0))
-        || (m.compute == 68 && m.a == 2 && m.b == 2 && m.output == 14)
-    {
-        return Err("output combination outside documented cuBLASLt datatype contract".into());
-    }
-    Ok(())
+    m.gemm()?.validate_contract()
 }
 
 fn candidates() -> Result<Vec<Mode>> {
@@ -120,7 +112,6 @@ pub fn prepare(out: &Path) -> Result<()> {
     fs::create_dir_all(out.join("validation")).map_err(|e| e.to_string())?;
     run::write(&out.join("device.json"), &device()?)?;
     let _telemetry = run::telemetry(out)?;
-    let scale = Buffer::upload(&vec![127; 1024 * 1024])?;
     let mut coverage = vec![];
     let mut ready = vec![];
     for m in candidates()? {
@@ -145,8 +136,9 @@ pub fn prepare(out: &Path) -> Result<()> {
                 }
             },
         ] {
-            let result = Descriptors::new(&m,s,scale.ptr,scale.ptr).and_then(|d| d.heuristics())
-                .map(|hs| hs.iter().map(|h| json!({"state":h.state,"flags":flags(&h.algo).ok(),"config":config(&h.algo)})).collect::<Vec<_>>());
+            let result = m
+                .gemm()
+                .and_then(|mode| flops_ceiling::gemm::probe(&mode, s, 0, 64 * 1024 * 1024, 32));
             probes.push(json!({"shape":s,"result":result}));
         }
         let exposed = probes

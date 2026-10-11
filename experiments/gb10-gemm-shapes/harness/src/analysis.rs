@@ -9,11 +9,8 @@ pub struct Group {
     pub rounds: Vec<Value>,
     pub files: Vec<std::path::PathBuf>,
 }
-fn stats(x: &[f64]) -> Value {
-    let mean = x.iter().sum::<f64>() / x.len() as f64;
-    let sd = (x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (x.len() - 1) as f64).sqrt();
-    json!({"mean":mean,"sample_sd":sd,"n":x.len(),"min":x.iter().copied().reduce(f64::min),"max":x.iter().copied().reduce(f64::max)})
-}
+use flops_ceiling::analysis::summary as stats;
+
 fn mean(g: &Group) -> f64 {
     g.rates.iter().sum::<f64>() / g.rates.len() as f64
 }
@@ -418,17 +415,8 @@ pub fn export_profiles(root: &Path, out: &Path) -> Result<()> {
             return Err("profile export failed".into());
         }
         fs::write(out.join(format!("{name}.csv")), &result.stdout).map_err(|e| e.to_string())?;
-        let mut kernels: BTreeMap<String, Value> = BTreeMap::new();
-        for line in String::from_utf8_lossy(&result.stdout).lines().skip(1) {
-            let f = run::csv(line);
-            if f.len() < 15 {
-                continue;
-            }
-            let r = kernels
-                .entry(f[0].clone())
-                .or_insert_with(|| json!({"kernel":f[4],"block":f[7],"grid":f[8],"metrics":{}}));
-            r["metrics"][&f[12]] = json!({"unit":f[13],"value":f[14],"number":f[14].replace(',',"").parse::<f64>().ok()});
-        }
+        let kernels =
+            flops_ceiling::analysis::ncu_details(&String::from_utf8_lossy(&result.stdout));
         let sass = std::process::Command::new("/opt/nvidia/nsight-compute/2025.3.1/ncu")
             .arg("--import")
             .arg(dir.join("capture.ncu-rep"))

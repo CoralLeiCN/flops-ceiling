@@ -1,4 +1,27 @@
 use super::*;
+use flops_ceiling::gemm::{
+    diagnostic::Session,
+    inputs::{self, Operand},
+};
+fn generate(rows: usize, k: usize, t: i32, scale: i32, seed: u64, edge: bool) -> Result<Operand> {
+    inputs::generate(
+        rows,
+        k,
+        t.try_into()?,
+        scale.try_into()?,
+        seed,
+        &flops_ceiling::gemm::InputPolicy {
+            seed_a: seed,
+            seed_b: seed,
+            edge_values: edge,
+            nvfp4_scale_codes: [0x28, 0x30, 0x38, 0x40],
+            mxfp8_scale_codes: [119, 120, 121, 122],
+        },
+    )
+}
+fn reference(s: Shape, a: &Operand, b: &Operand, _full: bool) -> Result<Vec<(usize, f64)>> {
+    inputs::reference(s, a, b, &flops_ceiling::gemm::Samples::Count(256))
+}
 
 pub fn profile(saved: &Path, out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
@@ -15,36 +38,18 @@ pub fn profile(saved: &Path, out: &Path) -> Result<()> {
     }
     let a = generate(s.m, s.k, mode.a, mode.scale_a, 42, false)?;
     let b = generate(s.n, s.k, mode.b, mode.scale_b, 137, false)?;
-    let expected = reference(s, &a, &b, false);
-    let p = Plan::new(&mode, s, &a, &b)?;
-    let algo = Algo {
-        data: serde_json::from_value(r["selected"]["opaque"].clone()).map_err(|e| e.to_string())?,
-    };
-    let mut h = Heuristic::default();
-    check(
-        unsafe {
-            cublasLtMatmulAlgoCheck(
-                p.d.lt.ptr, p.d.op.ptr, p.d.ad.ptr, p.d.bd.ptr, p.d.cd.ptr, p.d.cd.ptr, &algo,
-                &mut h,
-            )
-        },
-        "diagnostic replay check",
+    let expected = reference(s, &a, &b, false)?;
+    let c = engine::config(&mode, s, false, false, false, true)?;
+    let p = Session::new(&c, &a, &b)?;
+    let result = p.inspect(
+        serde_json::from_value(r["selected"]["opaque"].clone()).map_err(|e| e.to_string())?,
+        &expected,
+        100,
+        true,
     )?;
-    check(h.state, "diagnostic replay state")?;
-    if h.workspace_size > p.workspace.len {
-        return Err("workspace cap".into());
-    }
-    for _ in 0..100 {
-        p.launch(&algo)?;
-    }
-    p.sync()?;
-    check(unsafe { cudaProfilerStart() }, "profile start")?;
-    let launched = p.launch(&algo).and_then(|_| p.sync());
-    check(unsafe { cudaProfilerStop() }, "profile stop")?;
-    launched?;
     run::write(
         &out.join("result.json"),
-        &json!({"diagnostic_only":true,"source":saved,"device":dev,"validation":p.validation(&expected)?,"selected":r["selected"],"warmup":100,"profiled_gemms":1,"finished_ms":now()}),
+        &json!({"diagnostic_only":true,"source":saved,"device":dev,"validation":result["validation"],"selected":r["selected"],"warmup":100,"profiled_gemms":1,"finished_ms":now()}),
     )
 }
 
@@ -74,15 +79,6 @@ fn references(s: Shape, a: &Operand, b: &Operand, expected: &[(usize, f64)]) -> 
         json!({"index":i,"row":row,"column":col,"reference_f64":reference,"compensated_f64":compensated,"sequential_f32":sequential,"eight_way_f32":partial.iter().sum::<f32>(),"sum_abs_products":sum_abs})
     }).collect()
 }
-fn samples(p: &Plan, expected: &[(usize, f64)]) -> Result<Vec<f32>> {
-    p.sync()?;
-    let mut output = vec![0_f32; p.output.len / 4];
-    check(
-        unsafe { cudaMemcpy(output.as_mut_ptr().cast(), p.output.ptr, p.output.len, 2) },
-        "diagnostic download",
-    )?;
-    Ok(expected.iter().map(|(i, _)| output[*i]).collect())
-}
 pub fn run(out: &Path) -> Result<()> {
     if out.exists() {
         return Err("diagnostic output exists".into());
@@ -109,7 +105,7 @@ pub fn run(out: &Path) -> Result<()> {
         run::write(&dir.join("device.json"), &device()?)?;
         let a = generate(s.m, s.k, 2, -1, 42, false)?;
         let b = generate(s.n, s.k, 2, -1, 137, false)?;
-        let expected = reference(s, &a, &b, false);
+        let expected = reference(s, &a, &b, false)?;
         run::write(
             &dir.join("reference.json"),
             &json!(references(s, &a, &b, &expected)),
@@ -130,69 +126,30 @@ pub fn run(out: &Path) -> Result<()> {
                 scale_a: -1,
                 scale_b: -1,
             };
-            let p = if control {
-                Plan::new(&mode, s, &decoded_control(&a), &decoded_control(&b))?
-            } else {
-                Plan::new(&mode, s, &a, &b)?
-            };
-            let original = p.d.heuristics()?;
-            let mut algorithms = vec![];
-            for h in original.iter().take(if control { 1 } else { 32 }) {
-                algorithms.push((h.algo, 0, 0));
-                if !control {
-                    for split in [2_i32, 4, 8] {
-                        for reduction in [1_i32, 2, 4] {
-                            let mut algo = h.algo;
-                            let a = unsafe {
-                                cublasLtMatmulAlgoConfigSetAttribute(
-                                    &mut algo,
-                                    2,
-                                    (&split as *const i32).cast(),
-                                    4,
-                                )
-                            };
-                            let b = unsafe {
-                                cublasLtMatmulAlgoConfigSetAttribute(
-                                    &mut algo,
-                                    3,
-                                    (&reduction as *const i32).cast(),
-                                    4,
-                                )
-                            };
-                            if a == 0 && b == 0 {
-                                algorithms.push((algo, split, reduction));
-                            } else {
-                                records.push(json!({"control":control,"split_requested":split,"reduction_requested":reduction,"config_set_status":[a,b]}));
-                            }
-                        }
-                    }
-                }
+            let mut c = engine::config(&mode, s, false, false, false, true)?;
+            if control {
+                c.tuning.candidates = 1;
             }
-            let mut seen = std::collections::BTreeSet::new();
-            for (algo, split, reduction) in algorithms {
-                if !seen.insert(algo.data) {
-                    continue;
-                }
-                let mut h = Heuristic::default();
-                let checked = unsafe {
-                    cublasLtMatmulAlgoCheck(
-                        p.d.lt.ptr, p.d.op.ptr, p.d.ad.ptr, p.d.bd.ptr, p.d.cd.ptr, p.d.cd.ptr,
-                        &algo, &mut h,
-                    )
-                };
-                let mut r = json!({"control":control,"mode":mode,"shape":s,"selected":{"opaque":algo.data,"workspace":h.workspace_size,"flags":flags(&algo)?,"config":config(&algo)},"split_requested":split,"reduction_requested":reduction,"check_status":checked,"state":h.state});
-                if checked == 0 && h.state == 0 && h.workspace_size <= p.workspace.len {
+            let p = if control {
+                Session::new(&c, &decoded_control(&a), &decoded_control(&b))?
+            } else {
+                Session::new(&c, &a, &b)?
+            };
+            let algorithms = p.algorithms(if control { &[] } else { &[2, 4, 8] }, &[1, 2, 4])?;
+            for selected in algorithms {
+                let mut r = json!({"control":control,"mode":mode,"shape":s,"selected":selected,"split_requested":selected["split_requested"],"reduction_requested":selected["reduction_requested"],"check_status":selected["check_status"],"state":selected["state"]});
+                if selected["accepted"] == true {
+                    let opaque = serde_json::from_value(selected["opaque"].clone())
+                        .map_err(|e| e.to_string())?;
                     let mut repeats = vec![];
                     for _ in 0..3 {
-                        p.poison()?;
-                        p.sync()?;
-                        p.launch(&algo)?;
-                        p.sync()?;
-                        repeats.push(json!({"validation":p.validation(&expected)?,"outputs":samples(&p,&expected)?}));
+                        repeats.push(p.inspect(opaque, &expected, 0, false)?);
                     }
                     r["repeats"] = json!(repeats);
-                    let index = records.len();
-                    run::write(&dir.join(format!("algorithm-{index:03}.json")), &r)?;
+                    run::write(
+                        &dir.join(format!("algorithm-{:03}.json", records.len())),
+                        &r,
+                    )?;
                 }
                 records.push(r);
             }

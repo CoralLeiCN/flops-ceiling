@@ -2,7 +2,7 @@
 
 Both Rust APIs support measurement capture: use
 `registers::benchmark_with_profiler_range(&config)` for register-only kernels or
-`flops_ceiling::benchmark_with_profiler_range(&config)` for GEMM. Both CLIs accept
+`gemm::execute(&config)` with `config.profile = true` for GEMM. Both CLIs accept
 `--profile-range` for BF16, FP8 E4M3, FP32 and FP4. GEMM capture works with
 cuBLASLt and the optional cuTile backend. CUDA profiler start/stop calls surround the measured trials.
 Setup, compilation, algorithm selection, warmup and validation stay outside the

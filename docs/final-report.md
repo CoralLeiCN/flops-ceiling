@@ -168,7 +168,7 @@ cuBLASLt supports through Tensor Core execution. The Oct 8 UTC implementation
 adds `--precision tf32` / `Precision::Tf32` with explicit verification of
 TF32 Tensor Core algorithm flags; the earlier cohorts remain full FP32.
 FP32 output alone does not identify the multiplication precision. See the
-[FP32/TF32 and backend definitions](benchmarking.md#fp32-tf32-and-backend-selection)
+[FP32/TF32 and backend definitions](benchmarking.md#arithmetic-and-validation)
 for the distinction and recorded configuration fields. The specific bottleneck
 behind the 3072³ deficit remains unisolated.
 
@@ -406,7 +406,7 @@ and excluded. The selected flags were `0x40202` for TF32 and `0x80201` for
 full FP32: respectively HMMA/TF32-input/FP32-accumulator and
 FMA/FP32-input/FP32-accumulator. These are library algorithm descriptors;
 no profiler was attached to these measurements. See the
-[implemented mode and validation details](benchmarking.md#comparing-full-fp32-and-tf32).
+[implemented mode and validation details](benchmarking.md#arithmetic-and-validation).
 
 Across the bounded search of **17 distinct TF32 shapes**, the best tested
 repeated-GEMM shapes were **1536×1024×1024 and 1024×1536×1024**, both near
@@ -1303,3 +1303,41 @@ Related packed-FP4 UE8M0 results must not be silently equated with our NVFP4
 UE4M3 scaling. Attribution remains in [the specification](SPEC.md).
 Metric interpretation follows NVIDIA's [Compute guide](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html)
 and [Systems GPU metrics guide](https://docs.nvidia.com/nsight-systems/UserGuide/index.html#gpu-metrics).
+
+## Shared package extraction verification (2026-10-11)
+
+`GB10-GEMM-SHAPES-001` now consumes the public `flops_ceiling::gemm` API through
+Cargo. The package CLI and experiment use one execution engine. Backward
+compatibility was not required; the former GEMM API and duplicate implementations
+were removed. Historical performance cohorts above retain their frozen source.
+This verification does **not** establish new performance winners.
+
+- All 20 paired-output arithmetic rows passed 80 exhaustive small correctness
+  cases: 128×128×256 and 128×256×512, ordinary and edge inputs. Encoded A/B bytes,
+  scales, decoded values, quantization errors and sampled/exhaustive CPU references
+  matched the frozen generator in all 80 cases. The migrated experiment driver
+  independently completed its corresponding 80-case preparation.
+- The API passed 20 saved-descriptor replays and 20 diagnostic graph measurements
+  (three trials each), and rejected 20 deliberately mismatched library identities.
+  Numerical inspection, explicit shape transfer and one small FP64 correctness
+  case also passed.
+- Full FP32 and TF32 passed graph and stream CLI checks. BF16, FP32, FP8 and
+  NVFP4 cuTile presets passed bounded checks. A final NVFP4 check verified the
+  resource-drop ordering adjustment. The owned cubin execution API completed
+  the existing 30-launch rounding diagnostic.
+- A one-shape BF16 integration cohort passed the experiment's three-round,
+  five-trial audit. Shared theory processed 36 historical mode/shape groups.
+  Nsight saved replay succeeded across container library mount paths; the three
+  captured BF16 launches each recorded 2,048 Tensor Core instructions, and the
+  shared CSV exporter retained all three kernels.
+- Default and cuTile builds, existing regression checks, Rust documentation and
+  changed Markdown link checks passed. Initial compile failures from the removed
+  example API and remaining output-inventory internals were fixed. The optional
+  cuTile dependency's `stddef.h` lookup failure was resolved with the documented
+  compiler include override. No GPU execution or numerical validation failed.
+
+Evidence, commands, source snapshots, build failures and successful checks are
+preserved at
+[the extraction verification run](/home/coral/inference-artifacts/flops-ceiling/experiments/gb10-gemm-shapes/runs/2026-10-11T09-15-16Z-package-extraction/).
+Hardware/software remained GB10, driver 580.173.02, CUDA runtime 13.0.96,
+cuBLASLt 13.1.1.3 and Rust 1.98.1. No large high-precision sweep was run.

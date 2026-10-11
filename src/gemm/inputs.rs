@@ -50,7 +50,7 @@ pub fn to_half(v: f32) -> u16 {
     let rem = m & 8191;
     sign | (q + u32::from(rem > 4096 || (rem == 4096 && q & 1 != 0))) as u16
 }
-pub fn decode8(code: u8, t: i32) -> f32 {
+pub(crate) fn decode8(code: u8, t: i32) -> f32 {
     let (mb, bias) = if t == 28 { (3, 7) } else { (2, 15) };
     let exp = (code & 127) >> mb;
     let mant = code & ((1 << mb) - 1);
@@ -78,7 +78,7 @@ fn nearest(v: f32, table: &[f32]) -> usize {
         hi
     }
 }
-fn offset(row: usize, col: usize, cols: usize) -> usize {
+pub(crate) fn offset(row: usize, col: usize, cols: usize) -> usize {
     ((row / 128) * cols.div_ceil(4) + col / 4) * 512
         + (row % 32) * 16
         + ((row % 128) / 32) * 4
@@ -87,13 +87,34 @@ fn offset(row: usize, col: usize, cols: usize) -> usize {
 pub fn generate(
     rows: usize,
     k: usize,
-    t: i32,
-    scale_mode: i32,
+    dtype: DataType,
+    scaling: ScaleMode,
     seed: u64,
-    edge: bool,
+    policy: &InputPolicy,
 ) -> Result<Operand> {
+    let edge = policy.edge_values;
+    if policy
+        .nvfp4_scale_codes
+        .iter()
+        .any(|c| *c == 0 || *c >= 127)
+        || policy
+            .mxfp8_scale_codes
+            .iter()
+            .any(|c| *c == 0 || *c >= 254)
+    {
+        return Err("scale codes must decode to positive finite values".into());
+    }
+    let t = dtype as i32;
+    let scale_mode = scaling as i32;
+    if rows == 0 || k == 0 || !k.is_multiple_of(32) {
+        return Err("encoding requires positive rows and K multiple of 32".into());
+    }
+    rows.checked_mul(k)
+        .and_then(|n| n.checked_mul(8))
+        .filter(|n| *n <= isize::MAX as usize)
+        .ok_or("operand size overflow")?;
     if ![0, 1, 2, 14, 28, 29, 33, 3].contains(&t) {
-        return Err(format!("encoder missing for {}", dtype(t)));
+        return Err(format!("encoder missing for {dtype:?}"));
     }
     if ![-1, 0, 1, 2].contains(&scale_mode) {
         return Err(format!("encoder missing for scale {scale_mode}"));
@@ -126,15 +147,15 @@ pub fn generate(
         for group in 0..k / block {
             let selector = (hash(seed ^ ((row * cols + group) as u64)) & 3) as usize;
             let scale = match scale_mode {
-                1 => [0.25, 0.5, 1.0, 2.0][selector],
-                2 => [1.0 / 256.0, 1.0 / 128.0, 1.0 / 64.0, 1.0 / 32.0][selector],
+                1 => decode8(policy.nvfp4_scale_codes[selector], 28),
+                2 => 2_f32.powi(policy.mxfp8_scale_codes[selector] as i32 - 127),
                 _ => 1.0,
             };
             if scale_mode == 1 {
-                scales[offset(row, group, cols)] = [0x28, 0x30, 0x38, 0x40][selector];
+                scales[offset(row, group, cols)] = policy.nvfp4_scale_codes[selector];
             }
             if scale_mode == 2 {
-                scales[offset(row, group, cols)] = [119, 120, 121, 122][selector];
+                scales[offset(row, group, cols)] = policy.mxfp8_scale_codes[selector];
             }
             for lane in 0..block {
                 let i = row * k + group * block + lane;
@@ -201,8 +222,24 @@ pub fn generate(
         quantization_rmse: (err2 / norm.max(1e-30)).sqrt(),
     })
 }
-pub fn reference(s: Shape, a: &Operand, b: &Operand, full: bool) -> Vec<(usize, f64)> {
-    let indices = if full {
+pub fn reference(
+    s: Shape,
+    a: &Operand,
+    b: &Operand,
+    sampling: &Samples,
+) -> Result<Vec<(usize, f64)>> {
+    s.validate()?;
+    if a.decoded.len() != s.m * s.k || b.decoded.len() != s.n * s.k {
+        return Err("reference operand size mismatch".into());
+    }
+    let requested = match sampling {
+        Samples::Exhaustive => s.m * s.n,
+        Samples::Count(n) => *n,
+    };
+    if requested == 0 {
+        return Err("zero reference samples".into());
+    }
+    let indices = if requested >= s.m * s.n {
         (0..s.m * s.n).collect::<Vec<_>>()
     } else {
         let mut ids = std::collections::BTreeSet::new();
@@ -214,13 +251,13 @@ pub fn reference(s: Shape, a: &Operand, b: &Operand, full: bool) -> Vec<(usize, 
             }
         }
         let mut i = 0;
-        while ids.len() < 256 {
+        while ids.len() < requested {
             ids.insert(hash(i) as usize % (s.m * s.n));
             i += 1;
         }
-        ids.into_iter().collect()
+        ids.into_iter().take(requested).collect()
     };
-    indices
+    Ok(indices
         .into_iter()
         .map(|i| {
             let row = i % s.m;
@@ -230,5 +267,5 @@ pub fn reference(s: Shape, a: &Operand, b: &Operand, full: bool) -> Vec<(usize, 
                 .sum();
             (i, sum)
         })
-        .collect()
+        .collect())
 }

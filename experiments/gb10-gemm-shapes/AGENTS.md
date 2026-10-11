@@ -21,8 +21,8 @@ These instructions apply to `GB10-GEMM-SHAPES-001` in this workspace. The
   should implement reusable capabilities and follow that package's instructions.
 - Reusable execution and analysis mechanisms should come from the package's
   public Cargo API. Keep the experiment's policies and hypotheses here. Follow
-  the proposed migration in `../../docs/reusable-gemm-design.md`; do not extend
-  private-source inclusion or present the pending extraction as implemented.
+  the implemented boundary in `../../docs/reusable-gemm-design.md`; do not
+  introduce private-source inclusion or duplicate the shared GEMM engine.
 - Use Rust and Cargo. Separate compilation/initialization/warmup from timing,
   predeclare repetitions, match comparison conditions, validate outputs and
   collect supported telemetry. Preserve failures as well as successful runs.

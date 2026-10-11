@@ -1,116 +1,25 @@
-//! Experiment-only cuBLASLt inventory and measurement driver. The private ABI
-//! and resource ownership pattern are shared with the parent package.
+//! GB10 study protocol consuming flops-ceiling through Cargo.
 #![allow(dead_code)]
 mod analysis;
+mod diagnostic;
 mod engine;
-#[path = "../../../../src/ffi.rs"]
-mod ffi;
-mod inputs;
 mod native;
 mod outputs;
 mod roofline;
 mod run;
 mod tensor;
 mod theory;
-use ffi::*;
+use flops_ceiling::Shape;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    ffi::CStr,
-    fs,
-    io::Write,
-    path::Path,
-    ptr::null_mut,
-    time::{SystemTime, UNIX_EPOCH},
-};
-
+use std::{fs, io::Write, path::Path};
 type Result<T> = std::result::Result<T, String>;
-unsafe extern "C" {
-    fn cublasLtMatmulAlgoConfigSetAttribute(
-        algo: *mut Algo,
-        attr: i32,
-        buf: *const std::ffi::c_void,
-        size: usize,
-    ) -> i32;
-    fn cublasLtMatmulAlgoCheck(
-        lt: Handle,
-        op: Handle,
-        a: Handle,
-        b: Handle,
-        c: Handle,
-        d: Handle,
-        algo: *const Algo,
-        result: *mut Heuristic,
-    ) -> i32;
-}
 fn now() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_millis()
+    flops_ceiling::unix_ms()
 }
-fn check(status: i32, name: &str) -> Result<()> {
-    if status == 0 {
-        Ok(())
-    } else {
-        Err(format!("{name}: status {status}"))
-    }
+fn device() -> Result<Value> {
+    flops_ceiling::gemm::device_info(0)
 }
-struct Object {
-    ptr: Handle,
-    destroy: unsafe extern "C" fn(Handle) -> i32,
-}
-impl Object {
-    fn new(
-        create: impl FnOnce(*mut Handle) -> i32,
-        destroy: unsafe extern "C" fn(Handle) -> i32,
-        name: &str,
-    ) -> Result<Self> {
-        let mut ptr = null_mut();
-        check(create(&mut ptr), name)?;
-        Ok(Self { ptr, destroy })
-    }
-}
-impl Drop for Object {
-    fn drop(&mut self) {
-        unsafe {
-            (self.destroy)(self.ptr);
-        }
-    }
-}
-struct Buffer {
-    ptr: Handle,
-    len: usize,
-}
-impl Buffer {
-    fn new(len: usize) -> Result<Self> {
-        let mut ptr = null_mut();
-        if len > 0 {
-            check(unsafe { cudaMalloc(&mut ptr, len) }, "cudaMalloc")?;
-        }
-        Ok(Self { ptr, len })
-    }
-    fn upload(data: &[u8]) -> Result<Self> {
-        let b = Self::new(data.len())?;
-        if !data.is_empty() {
-            check(
-                unsafe { cudaMemcpy(b.ptr, data.as_ptr().cast(), data.len(), 1) },
-                "upload",
-            )?;
-        }
-        Ok(b)
-    }
-}
-impl Drop for Buffer {
-    fn drop(&mut self) {
-        if !self.ptr.is_null() {
-            unsafe {
-                cudaFree(self.ptr);
-            }
-        }
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Mode {
     name: String,
@@ -122,6 +31,18 @@ struct Mode {
     scale_b: i32,
 }
 impl Mode {
+    fn gemm(&self) -> Result<flops_ceiling::gemm::Mode> {
+        flops_ceiling::gemm::Mode::from_codes(
+            self.name.clone(),
+            self.a,
+            self.b,
+            self.output,
+            self.compute,
+            self.scale_a,
+            self.scale_b,
+        )
+    }
+
     fn scalar_type(&self) -> i32 {
         match self.compute {
             64 => 2,
@@ -132,17 +53,6 @@ impl Mode {
     }
     fn tensor(&self) -> bool {
         self.compute != 69
-    }
-}
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-struct Shape {
-    m: usize,
-    n: usize,
-    k: usize,
-}
-impl Shape {
-    fn name(self) -> String {
-        format!("{}x{}x{}", self.m, self.n, self.k)
     }
 }
 fn dtype(t: i32) -> &'static str {
@@ -234,177 +144,6 @@ fn modes() -> Vec<Mode> {
     }
     out
 }
-fn attr<T>(op: Handle, key: i32, value: &T) -> Result<()> {
-    check(
-        unsafe {
-            cublasLtMatmulDescSetAttribute(op, key, (value as *const T).cast(), size_of::<T>())
-        },
-        &format!("matmul attribute {key}"),
-    )
-}
-fn layout(t: i32, rows: usize, cols: usize) -> Result<Object> {
-    unsafe {
-        Object::new(
-            |p| cublasLtMatrixLayoutCreate(p, t, rows as u64, cols as u64, rows as i64),
-            cublasLtMatrixLayoutDestroy,
-            "layout",
-        )
-    }
-}
-struct Descriptors {
-    lt: Object,
-    op: Object,
-    ad: Object,
-    bd: Object,
-    cd: Object,
-    pref: Object,
-}
-impl Descriptors {
-    fn new(mode: &Mode, s: Shape, sa: Handle, sb: Handle) -> Result<Self> {
-        unsafe {
-            let lt = Object::new(|p| cublasLtCreate(p), cublasLtDestroy, "cublasLtCreate")?;
-            let op = Object::new(
-                |p| cublasLtMatmulDescCreate(p, mode.compute, mode.scalar_type()),
-                cublasLtMatmulDescDestroy,
-                "matmul descriptor",
-            )?;
-            attr(op.ptr, 3, &1_i32)?;
-            attr(op.ptr, 4, &0_i32)?;
-            if mode.scale_a >= 0 {
-                attr(op.ptr, 31, &mode.scale_a)?;
-                attr(op.ptr, 17, &sa)?;
-            }
-            if mode.scale_b >= 0 {
-                attr(op.ptr, 32, &mode.scale_b)?;
-                attr(op.ptr, 18, &sb)?;
-            }
-            let ad = layout(mode.a, s.k, s.m)?;
-            let bd = layout(mode.b, s.k, s.n)?;
-            let cd = layout(mode.output, s.m, s.n)?;
-            let pref = Object::new(
-                |p| cublasLtMatmulPreferenceCreate(p),
-                cublasLtMatmulPreferenceDestroy,
-                "preference",
-            )?;
-            let bytes = 64_usize * 1024 * 1024;
-            check(
-                cublasLtMatmulPreferenceSetAttribute(
-                    pref.ptr,
-                    1,
-                    (&bytes as *const usize).cast(),
-                    size_of::<usize>(),
-                ),
-                "workspace preference",
-            )?;
-            Ok(Self {
-                lt,
-                op,
-                ad,
-                bd,
-                cd,
-                pref,
-            })
-        }
-    }
-    fn heuristics(&self) -> Result<Vec<Heuristic>> {
-        let mut hs = vec![Heuristic::default(); 32];
-        let mut n = 0;
-        check(
-            unsafe {
-                cublasLtMatmulAlgoGetHeuristic(
-                    self.lt.ptr,
-                    self.op.ptr,
-                    self.ad.ptr,
-                    self.bd.ptr,
-                    self.cd.ptr,
-                    self.cd.ptr,
-                    self.pref.ptr,
-                    32,
-                    hs.as_mut_ptr(),
-                    &mut n,
-                )
-            },
-            "heuristics",
-        )?;
-        hs.truncate(n as usize);
-        Ok(hs)
-    }
-}
-fn flags(a: &Algo) -> Result<u64> {
-    let mut flags = 0_u64;
-    let mut n = 0;
-    check(
-        unsafe {
-            cublasLtMatmulAlgoCapGetAttribute(a, 15, (&mut flags as *mut u64).cast(), 8, &mut n)
-        },
-        "numerical flags",
-    )?;
-    Ok(flags)
-}
-fn config(a: &Algo) -> Value {
-    let mut o = serde_json::Map::new();
-    for (key, name) in [
-        (0, "id"),
-        (1, "tile_id"),
-        (2, "split_k"),
-        (3, "reduction"),
-        (4, "swizzle"),
-        (5, "custom"),
-        (6, "stages"),
-        (7, "inner_shape"),
-        (8, "cluster_shape"),
-    ] {
-        let mut value = 0_i32;
-        let mut written = 0;
-        let status = unsafe {
-            cublasLtMatmulAlgoConfigGetAttribute(
-                a,
-                key,
-                (&mut value as *mut i32).cast(),
-                if key >= 7 { 2 } else { 4 },
-                &mut written,
-            )
-        };
-        o.insert(name.into(), json!({"value":value,"status":status}));
-    }
-    Value::Object(o)
-}
-fn device() -> Result<Value> {
-    check(unsafe { cudaSetDevice(0) }, "cudaSetDevice")?;
-    let mut props = serde_json::Map::new();
-    for (key, name) in [
-        (16, "sm_count"),
-        (75, "cc_major"),
-        (76, "cc_minor"),
-        (38, "l2_bytes"),
-        (1, "max_threads_block"),
-        (39, "max_threads_sm"),
-        (81, "shared_bytes_sm"),
-        (82, "registers_sm"),
-        (97, "shared_bytes_block_optin"),
-        (106, "max_blocks_sm"),
-        (10, "warp_size"),
-        (13, "clock_khz"),
-    ] {
-        let mut v = 0;
-        let s = unsafe { cudaDeviceGetAttribute(&mut v, key, 0) };
-        props.insert(
-            name.into(),
-            json!({"value":if s==0{Some(v)}else{None},"status":s}),
-        );
-    }
-    let (mut runtime, mut driver) = (0, 0);
-    check(unsafe { cudaRuntimeGetVersion(&mut runtime) }, "runtime")?;
-    check(unsafe { cudaDriverGetVersion(&mut driver) }, "driver")?;
-    let mut pci = [0 as std::ffi::c_char; 32];
-    check(
-        unsafe { cudaDeviceGetPCIBusId(pci.as_mut_ptr(), 32, 0) },
-        "pci",
-    )?;
-    Ok(
-        json!({"properties":props,"runtime":runtime,"driver_api":driver,"cublasLt":unsafe{cublasLtGetVersion()},"pci_bus":unsafe{CStr::from_ptr(pci.as_ptr())}.to_string_lossy(),"libraries":fs::read_to_string("/proc/self/maps").unwrap_or_default().lines().filter(|l|l.contains("libcublas")||l.contains("libcudart")).collect::<Vec<_>>() }),
-    )
-}
 fn inventory(out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
     fs::write(
@@ -412,7 +151,6 @@ fn inventory(out: &Path) -> Result<()> {
         serde_json::to_vec_pretty(&device()?).unwrap(),
     )
     .map_err(|e| e.to_string())?;
-    let scale = Buffer::upload(&vec![127; 1024 * 1024])?;
     let mut file = fs::File::create(out.join("library-probes.jsonl")).map_err(|e| e.to_string())?;
     let mut counts = (0, 0);
     for mode in modes() {
@@ -428,12 +166,9 @@ fn inventory(out: &Path) -> Result<()> {
                 k: 4096,
             },
         ] {
-            let result = (|| {
-                let d = Descriptors::new(&mode, shape, scale.ptr, scale.ptr)?;
-                let hs = d.heuristics()?;
-                let cs=hs.iter().map(|h|json!({"status":h.state,"workspace":h.workspace_size,"waves":h.waves,"flags":flags(&h.algo).ok(),"config":config(&h.algo)})).collect::<Vec<_>>();
-                Ok::<_, String>(cs)
-            })();
+            let result = mode
+                .gemm()
+                .and_then(|mode| flops_ceiling::gemm::probe(&mode, shape, 0, 64 * 1024 * 1024, 32));
             counts.0 += 1;
             if result.as_ref().is_ok_and(|cs| !cs.is_empty()) {
                 counts.1 += 1;
@@ -464,7 +199,7 @@ fn main() {
         Some("roofline-plan")=>roofline::design(Path::new(&args[2]),Path::new(&args[3])),
         Some("roofline-fixed-plan")=>roofline::fixed(Path::new(&args[2]),Path::new(&args[3])),
         Some("roofline-analyze")=>roofline::analyze(Path::new(&args[2]),Path::new(&args[3])),
-        Some("diagnose-fp16")=>engine::diagnostic::run(Path::new(&args[2])),
+        Some("diagnose-fp16")=>diagnostic::run(Path::new(&args[2])),
         Some("preflight")=>run::preflight(Path::new(&args[2]),Path::new(&args[3])),
         Some("analyze-numerical")=>analysis::numerical(Path::new(&args[2]),Path::new(&args[3])),
         Some("export-profiles")=>analysis::export_profiles(Path::new(&args[2]),Path::new(&args[3])),
@@ -489,7 +224,7 @@ fn main() {
         Some("fixed-plan")=>analysis::fixed_plan(Path::new(&args[2]),Path::new(&args[3])),
         Some("rounding-compile")=>native::rounding_compile(Path::new(&args[2])),
         Some("rounding-execute")=>native::rounding_execute(Path::new(&args[2]),Path::new(&args[3])),
-        Some("diagnostic-profile")=>engine::diagnostic::profile(Path::new(&args[2]),Path::new(&args[3])),
+        Some("diagnostic-profile")=>diagnostic::profile(Path::new(&args[2]),Path::new(&args[3])),
         Some("profile-jobs")=>run::profile_jobs(Path::new(&args[2]),Path::new(&args[3])),
         _=>Err("usage: inventory OUTPUT | validate INVENTORY OUTPUT | native VALIDATION OUTPUT | summarize-native VALIDATION NATIVE OUTPUT | sweep ELIGIBLE OUTPUT | case JOB OUTPUT".into())};
     if let Err(e) = result {

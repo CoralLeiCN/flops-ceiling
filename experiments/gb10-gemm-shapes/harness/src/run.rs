@@ -1,30 +1,7 @@
 use super::*;
 use std::process::{Command, Stdio};
 
-pub fn csv(line: &str) -> Vec<String> {
-    let mut fields = vec![];
-    let mut field = String::new();
-    let mut quoted = false;
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' => {
-                if quoted && chars.peek() == Some(&'"') {
-                    field.push('"');
-                    chars.next();
-                } else {
-                    quoted = !quoted;
-                }
-            }
-            ',' if !quoted => {
-                fields.push(std::mem::take(&mut field));
-            }
-            _ => field.push(c),
-        }
-    }
-    fields.push(field);
-    fields
-}
+pub use flops_ceiling::analysis::csv;
 
 pub fn predictions(eligible: &Path, out: &Path) -> Result<()> {
     let modes: Vec<Mode> = serde_json::from_value(read(eligible)?).map_err(|e| e.to_string())?;
@@ -179,6 +156,7 @@ pub fn case(job: &Path, out: &Path) -> Result<()> {
         replay.as_ref(),
         j["profile"] == true,
         j["validation_only"] == true,
+        j["allow_shape_transfer"] == true,
     );
     write(
         &out.join("status.json"),
