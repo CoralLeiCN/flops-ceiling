@@ -80,7 +80,7 @@ fn packed_value(value: f32, format: ScaleFormat, name: &str) -> Result<u32> {
         ScaleFormat::Fp32 => Ok(value.to_bits()),
         ScaleFormat::Bf16 if value.to_bits() & 0xffff == 0 => Ok((value.to_bits() >> 16) * 0x10001),
         ScaleFormat::Fp8 => (0_u32..=126)
-            .find(|&code| crate::input::e4m3(code as u8) == value.abs())
+            .find(|&code| crate::gemm::inputs::decode8(code as u8, 28) == value.abs())
             .map(|code| (code | if value.is_sign_negative() { 128 } else { 0 }) * 0x01010101)
             .ok_or_else(|| {
                 Error(format!(

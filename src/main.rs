@@ -1,5 +1,11 @@
 use clap::Parser;
-use flops_ceiling::{Backend, BenchmarkConfig, Precision, Selection, Shape, Timing};
+use flops_ceiling::{
+    Backend, Precision, Selection, Shape, Timing,
+    gemm::{
+        self, Config, Execution, InputPolicy, Mode, Samples, TimingPolicy, TuningPolicy,
+        ValidationPolicy,
+    },
+};
 use serde_json::json;
 use std::{
     fs::{self, OpenOptions},
@@ -133,43 +139,77 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     for shape in args.shapes {
-        let config = BenchmarkConfig {
+        let config = Config {
             backend: args.backend,
             device: args.device,
             shape,
-            precision: args.precision,
-            timing: args.timing,
-            selection: args.selection,
-            workspace_bytes,
-            candidates: args.candidates,
-            warmup: args.warmup,
-            iterations: args.iterations,
-            trials: args.trials,
-            tune_warmup: args.tune_warmup,
-            tune_iterations: args.tune_iterations,
-            tune_trials: args.tune_trials,
-            validation_samples: args.validation_samples,
-            seed: args.seed,
+            mode: Mode::preset(args.precision),
+            inputs: InputPolicy {
+                seed_a: args.seed,
+                seed_b: args.seed.wrapping_add(95),
+                edge_values: false,
+                nvfp4_scale_codes: [0x28, 0x30, 0x38, 0x40],
+                mxfp8_scale_codes: [119, 120, 121, 122],
+            },
+            validation: ValidationPolicy {
+                samples: Samples::Count(args.validation_samples),
+                relative_limit: if args.precision == Precision::Tf32 {
+                    0.001
+                } else if args.precision == Precision::Fp32 {
+                    1e-5
+                } else {
+                    0.01
+                },
+                rms_limit: if args.precision == Precision::Tf32 {
+                    0.002
+                } else if args.precision == Precision::Fp32 {
+                    5e-6
+                } else {
+                    0.005
+                },
+            },
+            timing: TimingPolicy {
+                kind: args.timing,
+                warmup: args.warmup,
+                iterations: args.iterations,
+                trials: args.trials,
+            },
+            tuning: TuningPolicy {
+                workspace_bytes,
+                candidates: args.candidates,
+                split_k: vec![2, 4, 8],
+                selection: args.selection,
+                warmup: args.tune_warmup,
+                iterations: args.tune_iterations,
+                trials: args.tune_trials,
+            },
+            execution: Execution::Measure,
+            profile: args.profile_range,
+            require_tensor_candidate: args.precision != Precision::Fp32,
+            replay: None,
+            allow_shape_transfer: false,
         };
         eprintln!(
             "Benchmarking {:?} {shape}, {:?}, {:?}",
             args.precision, args.selection, args.timing
         );
-        let result = if args.profile_range {
-            flops_ceiling::benchmark_with_profiler_range(&config)
-        } else {
-            flops_ceiling::benchmark(&config)
-        };
+        let result = gemm::execute(&config);
         match result {
             Ok(result) => {
-                let stats = &result.tflops;
+                let rates: Vec<f64> = serde_json::from_value(result["rates"].clone())?;
+                let stats = flops_ceiling::Statistics::of(&rates);
                 let sd = stats
                     .sample_stddev
                     .map(|s| format!("{s:.2}"))
                     .unwrap_or_else(|| "n/a (single trial)".into());
                 println!(
                     "{shape}: {:.2} ± {sd} TFLOPS; range {:.2}–{:.2}; validation RMSE {:.5}",
-                    stats.mean, stats.min, stats.max, result.validation_after.relative_rmse
+                    stats.mean,
+                    stats.min,
+                    stats.max,
+                    result["validation_after"]["relative_rmse"]
+                        .as_f64()
+                        .unwrap()
                 );
                 serde_json::to_writer(&mut results, &result)?;
                 writeln!(results)?;
@@ -184,7 +224,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     shape.k,
                     args.timing,
                     args.selection,
-                    result.device.cublas_version,
+                    result["device"]["cublasLt"],
                     stats.mean,
                     stats
                         .sample_stddev
@@ -192,9 +232,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .unwrap_or_default(),
                     stats.min,
                     stats.max,
-                    result.candidates[result.selected_candidate].algorithm_id,
-                    result.validation_after.relative_rmse,
-                    result.profiler_range
+                    result["selected"]["config"]["id"]["value"],
+                    result["validation_after"]["relative_rmse"]
+                        .as_f64()
+                        .unwrap(),
+                    args.profile_range
                 )?;
                 summary.flush()?;
             }

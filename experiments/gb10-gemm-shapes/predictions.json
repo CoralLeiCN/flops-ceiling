@@ -1,0 +1,1116 @@
+{
+  "created_ms": 1791630864532,
+  "experiment": "GB10-GEMM-SHAPES-001",
+  "model": "Exact tile multiples, whole waves over 48 SMs at r=1, encoded A+B+D+scales <=18 MiB (75% of queried L2), then greatest useful work; ties retained. Conditional warm-reuse hypothesis, not an analytical guarantee.",
+  "rows": [
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 18874376,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 11534344,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 11534344,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 14,
+        "b": 14,
+        "compute": 68,
+        "name": "bf16-bf16-s-1--1-c68-outfp32",
+        "output": 0,
+        "scale_a": -1,
+        "scale_b": -1
+      },
+      "predictions": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 18874376,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 12091392,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 12189696,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 12189696,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 7766016,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 7766016,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 33,
+        "b": 33,
+        "compute": 68,
+        "name": "e2m1-e2m1-s1-1-c68-outfp32",
+        "output": 0,
+        "scale_a": 1,
+        "scale_b": 1
+      },
+      "predictions": [
+        {
+          "blocks": 96,
+          "footprint_bytes": 12189696,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 12189696,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 14155784,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8912904,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8912904,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 28,
+        "b": 28,
+        "compute": 68,
+        "name": "e4m3-e4m3-s0-0-c68-outfp32",
+        "output": 0,
+        "scale_a": 0,
+        "scale_b": 0
+      },
+      "predictions": [
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 14303232,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8994816,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8994816,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 28,
+        "b": 28,
+        "compute": 68,
+        "name": "e4m3-e4m3-s2-2-c68-outfp32",
+        "output": 0,
+        "scale_a": 2,
+        "scale_b": 2
+      },
+      "predictions": [
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 14155784,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8912904,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8912904,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 28,
+        "b": 29,
+        "compute": 68,
+        "name": "e4m3-e5m2-s0-0-c68-outfp32",
+        "output": 0,
+        "scale_a": 0,
+        "scale_b": 0
+      },
+      "predictions": [
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 14303232,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8994816,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8994816,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 28,
+        "b": 29,
+        "compute": 68,
+        "name": "e4m3-e5m2-s2-2-c68-outfp32",
+        "output": 0,
+        "scale_a": 2,
+        "scale_b": 2
+      },
+      "predictions": [
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 14155784,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8912904,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8912904,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 29,
+        "b": 28,
+        "compute": 68,
+        "name": "e5m2-e4m3-s0-0-c68-outfp32",
+        "output": 0,
+        "scale_a": 0,
+        "scale_b": 0
+      },
+      "predictions": [
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 14303232,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8994816,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8994816,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 29,
+        "b": 28,
+        "compute": 68,
+        "name": "e5m2-e4m3-s2-2-c68-outfp32",
+        "output": 0,
+        "scale_a": 2,
+        "scale_b": 2
+      },
+      "predictions": [
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 17104896,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 14155784,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8388616,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8388616,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 2,
+        "b": 2,
+        "compute": 64,
+        "name": "fp16-fp16-s-1--1-c64-outfp16",
+        "output": 2,
+        "scale_a": -1,
+        "scale_b": -1
+      },
+      "predictions": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 14155784,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 18874376,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 11534344,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 11534344,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 2,
+        "b": 2,
+        "compute": 68,
+        "name": "fp16-fp16-s-1--1-c68-outfp32",
+        "output": 0,
+        "scale_a": -1,
+        "scale_b": -1
+      },
+      "predictions": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 18874376,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 48,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 1
+        },
+        {
+          "blocks": 48,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 1
+        }
+      ],
+      "mode": {
+        "a": 0,
+        "b": 0,
+        "compute": 69,
+        "name": "fp32-fp32-s-1--1-c69-outfp32",
+        "output": 0,
+        "scale_a": -1,
+        "scale_b": -1
+      },
+      "predictions": [
+        {
+          "blocks": 48,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 1
+        },
+        {
+          "blocks": 48,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 1
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        256
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 48,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 1
+        },
+        {
+          "blocks": 48,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 1
+        }
+      ],
+      "mode": {
+        "a": 0,
+        "b": 0,
+        "compute": 77,
+        "name": "fp32-fp32-s-1--1-c77-outfp32",
+        "output": 0,
+        "scale_a": -1,
+        "scale_b": -1
+      },
+      "predictions": [
+        {
+          "blocks": 48,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 1
+        },
+        {
+          "blocks": 48,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 1
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        256
+      ]
+    },
+    {
+      "eligible_model_candidates": [
+        {
+          "blocks": 144,
+          "footprint_bytes": 14155784,
+          "shape": {
+            "k": 1536,
+            "m": 1536,
+            "n": 1536
+          },
+          "useful_ops": 7247757312,
+          "waves_r1": 3
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8912904,
+          "shape": {
+            "k": 1024,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 8912904,
+          "shape": {
+            "k": 1024,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 3221225472,
+          "waves_r1": 2
+        }
+      ],
+      "mode": {
+        "a": 3,
+        "b": 3,
+        "compute": 72,
+        "name": "i8-i8-s-1--1-c72-outi32",
+        "output": 10,
+        "scale_a": -1,
+        "scale_b": -1
+      },
+      "predictions": [
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1024,
+            "n": 1536
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        },
+        {
+          "blocks": 96,
+          "footprint_bytes": 16777224,
+          "shape": {
+            "k": 4096,
+            "m": 1536,
+            "n": 1024
+          },
+          "useful_ops": 12884901888,
+          "waves_r1": 2
+        }
+      ],
+      "resident_blocks_per_sm_assumption": 1,
+      "split_k_assumption": 1,
+      "tile_assumption": [
+        128,
+        128
+      ]
+    }
+  ]
+}

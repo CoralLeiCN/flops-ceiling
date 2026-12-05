@@ -1,0 +1,30 @@
+{
+  "created_ms": 1791633131210,
+  "experiment": "GB10-GEMM-SHAPES-001",
+  "model": "32x32 tile from native small probe, 48 SMs, one resident block, whole waves, <=18 MiB A+B+D, greatest useful work; FP64-only bounded companion",
+  "rows": [
+    {
+      "mode": {
+        "a": 1,
+        "b": 1,
+        "compute": 70,
+        "name": "fp64-fp64-s-1--1-c70-outfp64",
+        "output": 1,
+        "scale_a": -1,
+        "scale_b": -1
+      },
+      "predictions": [
+        {
+          "blocks": 576,
+          "matrix_bytes": 14155776,
+          "shape": {
+            "k": 768,
+            "m": 768,
+            "n": 768
+          },
+          "waves": 12
+        }
+      ]
+    }
+  ]
+}
