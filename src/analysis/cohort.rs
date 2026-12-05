@@ -1,6 +1,6 @@
 //! Auditing and grouping file-backed GEMM cohorts under an explicit timing protocol.
 use crate::{
-    Shape,
+    Shape, Timing,
     workflow::{self, Result},
 };
 use serde::de::DeserializeOwned;
@@ -20,6 +20,9 @@ pub struct Group<M> {
     pub files: Vec<PathBuf>,
 }
 pub struct TimingContract {
+    pub kind: Timing,
+    /// Caller-verified timing for archival records with no schema or configuration.
+    pub legacy_unversioned_kind: Option<Timing>,
     pub trials: usize,
     pub warmup: usize,
     pub iterations: usize,
@@ -56,6 +59,14 @@ pub fn audit_rates(record: &Value, trials: usize, tolerance: f64) -> Result<Vec<
 pub fn audit_record(record: &Value, contract: &TimingContract) -> Result<Vec<f64>> {
     if record["profile"] != false || record["validation_after"]["passed"] != true {
         return Err("profiled or invalid measurement".into());
+    }
+    let kind = if record.get("configuration").is_none() && record.get("schema_version").is_none() {
+        contract.legacy_unversioned_kind
+    } else {
+        serde_json::from_value(record["configuration"]["timing"]["kind"].clone()).ok()
+    };
+    if kind != Some(contract.kind) {
+        return Err("timing contract mismatch: missing or unexpected timing kind".into());
     }
     for (key, n) in [
         ("warmup", contract.warmup),
@@ -148,4 +159,49 @@ pub fn collect<M: DeserializeOwned>(
         }
     }
     Ok(groups.into_values().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audits_timing_kind_with_an_explicit_legacy_policy() {
+        let mut contract = TimingContract {
+            kind: Timing::Graph,
+            legacy_unversioned_kind: None,
+            trials: 1,
+            warmup: 10,
+            iterations: 20,
+            tune_trials: 0,
+            tune_warmup: 0,
+            tune_iterations: 0,
+            rate_absolute_tolerance: 1e-7,
+        };
+        let legacy = json!({
+            "shape": {"m": 16, "n": 16, "k": 32},
+            "profile": false, "validation_after": {"passed": true},
+            "warmup": 10, "iterations": 20, "tune_trials": 0,
+            "tune_warmup": 0, "tune_iterations": 0,
+            "gpu_ms": [1.0], "rates": [0.000016384],
+        });
+        let mut current = legacy.clone();
+        current["schema_version"] = json!(2);
+        current["configuration"] = json!({"timing": {"kind": "graph"}});
+        assert!(audit_record(&current, &contract).is_ok());
+        assert!(audit_record(&legacy, &contract).is_err());
+
+        contract.legacy_unversioned_kind = Some(Timing::Graph);
+        assert!(audit_record(&legacy, &contract).is_ok());
+
+        current["configuration"]["timing"]["kind"] = json!("stream");
+        assert!(audit_record(&current, &contract).is_err());
+        contract.kind = Timing::Stream;
+        assert!(audit_record(&current, &contract).is_ok());
+        assert!(audit_record(&legacy, &contract).is_err());
+
+        contract.kind = Timing::Graph;
+        current.as_object_mut().unwrap().remove("configuration");
+        assert!(audit_record(&current, &contract).is_err());
+    }
 }

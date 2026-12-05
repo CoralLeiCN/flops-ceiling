@@ -64,8 +64,10 @@ Configuration and numerical implementation flags alone do not establish it.
 - `analysis::cohort::{collect, TimingContract}` checks the planned job multiset,
   successful exits, matching mode/shape, numerical validity, finite timings,
   `2*M*N*K` rate consistency and requested round coverage. A caller callback
-  supplies timing requirements per record. Group statistics use audited samples.
-  The experiment derives its contract from its execution policy adapter.
+  supplies the expected timing mode and counts per record. The experiment
+  derives its contract from its execution policy adapter. For unversioned
+  archival records without configuration, it supplies the graph timing mode
+  from the frozen protocol. Group statistics use audited samples.
 - `profiling::Capture` builds direct or container-launched Nsight commands from
   explicit replay/cache/clock settings, metrics, sections and optional launch
   counts. `details`/`export` preserve tool exit evidence alongside CSV and SASS.

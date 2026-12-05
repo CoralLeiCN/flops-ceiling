@@ -88,9 +88,9 @@ transfers, reference generation, tuning and validation are excluded.
 
 Both paths issue a separate final warmup. Graph timing captures the configured
 GEMMs, performs an untimed replay, then measures each replay. Stream timing
-submits the configured launches between CUDA events; submission gaps can affect
-that interval. Tuning uses graphs. Host submission latency is not a separate
-reported metric. Records include the supplied counts, warmup/measurement/trial
+submits the configured launches between CUDA events, so submission gaps can
+affect that interval. Tuning uses the same timing mode as final measurement.
+Records include the supplied counts, warmup/measurement/trial
 boundaries and per-trial telemetry, with unavailable telemetry explicitly marked.
 
 Buffers are reused and there is no explicit L2 flush. This measures a warm,

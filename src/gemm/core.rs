@@ -591,6 +591,9 @@ pub(super) fn execute(c: &Config) -> Result<Value> {
             .map(|h| h.algo.data)
             .collect::<std::collections::BTreeSet<_>>();
         for h in original {
+            if h.state != 0 {
+                continue;
+            }
             for &split in &c.tuning.split_k {
                 let mut algo = h.algo;
                 let reduction = 1_i32;
@@ -670,17 +673,20 @@ pub(super) fn execute(c: &Config) -> Result<Value> {
     let mut selected = None;
     let mut best = f64::INFINITY;
     for (i, h) in hs.iter().enumerate() {
-        let f = if c.backend == Backend::Cublaslt {
-            flags(&h.algo)?
-        } else {
-            0
-        };
-        let mut rec = json!({"index":i,"opaque":h.algo.data,"workspace":h.workspace_size,"flags":f,"config":if c.backend == Backend::Cublaslt {config(&h.algo)} else {json!({"tile":[h.algo.data[0],h.algo.data[1],h.algo.data[2]]})},"waves":h.waves});
+        let mut rec = json!({"index":i,"opaque":h.algo.data,"workspace":h.workspace_size,"flags":null,"config":null,"waves":h.waves});
         let attempt = (|| -> Result<f64> {
             check(h.state, "heuristic state")?;
             if h.workspace_size > p.workspace.len {
                 return Err("workspace exceeds cap".into());
             }
+            let f = if c.backend == Backend::Cublaslt {
+                rec["config"] = config(&h.algo);
+                flags(&h.algo)?
+            } else {
+                rec["config"] = json!({"tile":[h.algo.data[0],h.algo.data[1],h.algo.data[2]]});
+                0
+            };
+            rec["flags"] = json!(f);
             // Zero flags on block-scaled kernels require separate profiler evidence.
             if c.require_tensor_candidate
                 && f != 0
@@ -727,12 +733,17 @@ pub(super) fn execute(c: &Config) -> Result<Value> {
                 p.launch(&h.algo)?;
             }
             p.sync()?;
-            let g = graph(&p, &h.algo, tune_iterations)?;
-            replay(&p, &g)?;
-            p.sync()?;
+            let g = if c.timing.kind == Timing::Graph {
+                let g = graph(&p, &h.algo, tune_iterations)?;
+                replay(&p, &g)?;
+                p.sync()?;
+                Some(g)
+            } else {
+                None
+            };
             let mut times = vec![];
             for _ in 0..c.tuning.trials {
-                times.push(measure(&p, Some(&g), &h.algo, tune_iterations)?);
+                times.push(measure(&p, g.as_ref(), &h.algo, tune_iterations)?);
             }
             rec["tuning_ms"] = json!(times);
             times.sort_by(f64::total_cmp);

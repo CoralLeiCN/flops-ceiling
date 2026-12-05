@@ -107,6 +107,9 @@ fn timing_contract(r: &Value) -> Result<flops_ceiling::analysis::cohort::TimingC
     let c = engine::config(&mode, shape, false, false, false, false)?;
     let replay = r["saved_algorithm_replay"] == true;
     Ok(TimingContract {
+        kind: c.timing.kind,
+        // Frozen study cohorts used graphs before records carried configuration.
+        legacy_unversioned_kind: Some(flops_ceiling::Timing::Graph),
         trials: c.timing.trials,
         warmup: c.timing.warmup,
         iterations: c.timing.iterations,
