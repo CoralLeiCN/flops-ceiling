@@ -4,15 +4,20 @@ Rust/Cargo driver for `GB10-GEMM-SHAPES-001`. It consumes `flops-ceiling` throug
 The package owns GEMM execution, encoding, validation, timing, replay and shared
 analysis; this driver owns study policy, jobs, diagnostics and interpretation.
 Saved replay requires records from the current package API; historical evidence
-retains its frozen implementation. Build from the repository root:
+retains its frozen implementation. For the ordered procedure, exact artifact
+paths, frozen build and checks between stages, use the
+[experiment manual](../protocol.md). For a development build from the repository root:
 
 ```sh
 cargo build --release --offline --locked --manifest-path experiments/gb10-gemm-shapes/harness/Cargo.toml
 ```
 
-Invoke subcommands through the same `cargo run --release --offline --locked
---manifest-path ... --` prefix. All output directories must be unique external
-artifact locations. Paths below are arguments, not literal output names.
+For development, invoke subcommands through `cargo run --release --offline
+--locked --manifest-path experiments/gb10-gemm-shapes/harness/Cargo.toml --`.
+For a recorded comparison, use the manual's frozen Cargo-built executable
+throughout. All output directories must be unique external artifact locations.
+Paths below are arguments, not literal output names. The CLI uses positional
+arguments; provide every argument shown in the table.
 
 | Subcommand | Purpose |
 | --- | --- |
@@ -58,16 +63,13 @@ artifact locations. Paths below are arguments, not literal output names.
 | `rounding-compile OUTPUT` | Compile the single-product FP16 MMA rounding diagnostic |
 | `rounding-execute COMPILED OUTPUT` | Verify fragment placement, then compare eight rounding cases with nearest-even and toward-zero models; three replays per case |
 
-## Comparison flows
+## Scope and interpretation
 
-- Paired outputs: `outputs-prepare`, `native`, `summarize-native`, then
-  `outputs-plan`/`outputs-run`. Freeze confirmation with `outputs-confirm-plan`
-  and execute its jobs with `jobs`. Use `outputs-profile-plan`, `profile-jobs`
-  and `export-profiles` before `outputs-audit`.
-- Original common three-shape setup: `tensor-plan`/`tensor-run`, then
-  `tensor-profile-plan`, `profile-jobs`, `export-profiles` and `tensor-audit`.
-- Small FP32/TF32 diagnostic controls: `roofline-plan` or `roofline-fixed-plan`,
-  explicit `jobs`, separate saved profiles, then `roofline-analyze`.
+The manual provides the [paired-output walkthrough](../protocol.md#run-the-paired-output-comparison)
+and [three-shape alternative](../protocol.md#alternative-the-common-three-shape-comparison).
+Separate small FP32/TF32 controls use the
+[bounded diagnostic plan](../plan.md#bounded-rooflinewave-control-declared-before-execution);
+they are not a phase of either Tensor Core comparison.
 
 The [plan](../plan.md) owns shape lists, ordering and queue status. Historical
 `sweep`, `confirm`, `preflight`, `fixed-plan` and `fp64-plan` commands retain
@@ -82,7 +84,6 @@ overrides require a positive `ops_per_cycle_per_sm` and nonempty `basis`; the
 [specification](../spec.md#calculations-accompanying-each-gemm-test) explains their
 conditional meaning.
 
-Current saved replay requires package records; earlier binaries and evidence
-remain frozen. Refer to the [protocol](../protocol.md) for numerical/timing rules
+Refer to the manual for numerical/timing rules
 and the [results report](../../../docs/final-report.md) for measured findings
 and external evidence. Driver additions do not relabel historical measurements.

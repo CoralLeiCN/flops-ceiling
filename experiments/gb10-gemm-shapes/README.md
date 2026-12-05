@@ -1,6 +1,6 @@
 # GB10 GEMM shapes experiment
 
-`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-11 (Europe/London).
+`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-17 (Europe/London).
 
 This study asks how GB10's SM/core organization relates to GEMM performance,
 which shapes a hardware model predicts, and whether measurements support those
@@ -13,13 +13,19 @@ explanations remain explicit gaps. No further large full-FP32, TF32 or FP64 swee
 is planned. See [execution status](plan.md#execution-status-and-bounds) for queue
 status and the [results report](../../docs/final-report.md) for findings.
 
+Start with the [specification](spec.md#required-answers-and-evidence) to understand
+what each comparison should teach us. Use the [experiment manual](protocol.md)
+to run a declared comparison, and the [plan](plan.md#execution-status-and-bounds)
+to check its bounds and status. The manual includes preparation, exact commands,
+expected artifacts, review points and failure handling.
+
 | Document | Owns |
 | --- | --- |
 | [intent.md](intent.md) | User's purpose, questions and scope |
-| [spec.md](spec.md) | Technical models, required evidence and completion criteria |
+| [spec.md](spec.md) | Learning questions, comparisons, models, required evidence and completion criteria |
 | [plan.md](plan.md) | Comparisons, hypotheses, shape lists, ordering and status |
-| [protocol.md](protocol.md) | Common inputs, validation, tuning, timing and evidence rules |
-| [harness/README.md](harness/README.md) | Rust driver commands and execution flow |
+| [protocol.md](protocol.md) | Experiment manual: execution walkthrough and shared measurement rules |
+| [harness/README.md](harness/README.md) | Rust driver command reference |
 | [AGENTS.md](AGENTS.md) | Maintenance, provenance and journal instructions |
 
 [capabilities.json](capabilities.json) tracks observed and unresolved modes.

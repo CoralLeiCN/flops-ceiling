@@ -29,9 +29,10 @@ benchmarking and experiment-journal guidance for this repository's scope.
 - The GB10 hardware-to-GEMM-shape study is one experiment,
   `GB10-GEMM-SHAPES-001`, maintained in this Git repository at
   `experiments/gb10-gemm-shapes/`, separately from the reusable package.
-  Read that workspace's `AGENTS.md`, `intent.md`, `spec.md` and `plan.md` when
-  working on the study. Inventory, measurement, confirmation and profiling are
-  phases of the same experiment, not separate experiments.
+  Read that workspace's `AGENTS.md`, `intent.md`, `spec.md`, `plan.md` and
+  experiment manual `protocol.md` when working on the study. Inventory,
+  measurement, confirmation and profiling are phases of the same experiment,
+  not separate experiments.
 - Every time the conversation discusses that experiment's intention, update
   its versioned `intent.md` before ending the turn, including clarifications,
   reaffirmations and changes. Refresh its review date using the user's timezone
@@ -41,8 +42,9 @@ benchmarking and experiment-journal guidance for this repository's scope.
 - Keep experiment `intent.md` files short and limited to the user's explicitly
   stated purpose, questions and scope. Put technical elaboration, assumptions,
   proposed controls and completion criteria in the experiment's `spec.md`, and
-  execution steps in its `plan.md`. Label agent proposals as proposals; do not
-  present them as user intent.
+  comparison definitions and status in its `plan.md`. For the GB10 study, keep
+  the common execution procedure in `protocol.md`. Label agent proposals as
+  proposals; do not present them as user intent.
 - Keep experiment-specific drivers, analysis source and documents in that
   versioned workspace. Keep raw measurements, generated analysis, journals and
   profiler captures outside Git under

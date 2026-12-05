@@ -1,6 +1,6 @@
 # Experiment intent
 
-`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-11 (Europe/London).
+`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-26 (Europe/London).
 
 Use one experiment with related comparisons, versioned in this repository and
 separate from the `flops-ceiling` package, to answer:
@@ -9,6 +9,9 @@ separate from the `flops-ceiling` package, to answer:
 2. How do those hardware specifications relate to matrix shape and GEMM performance?
 3. What best-performing GEMM shape can we propose from the SM and CUDA-core
    specifications, and do measurements support that proposal?
+
+Document what we want to learn in the experiment specification and how to run
+it in a practical experiment manual.
 
 Consolidate reusable execution and workflow mechanisms in `flops-ceiling` and
 execute this experiment through its public APIs; keep the study's research choices here.

@@ -1,11 +1,11 @@
 # Experiment plan: GB10 GEMM shapes
 
-`GB10-GEMM-SHAPES-001` · Designed 2026-10-09; reviewed 2026-10-11 (Europe/London).
+`GB10-GEMM-SHAPES-001` · Designed 2026-10-09; reviewed 2026-10-17 (Europe/London).
 
 One experiment answers the questions in [intent.md](intent.md). Its comparisons
 are organized below by purpose. [spec.md](spec.md) defines the models, coverage
-requirements and interpretation; [protocol.md](protocol.md) owns the common
-input, validation, timing and evidence rules. Results and detailed run histories
+requirements and interpretation; the [experiment manual](protocol.md) owns the
+execution walkthrough and common measurement rules. Results and detailed run histories
 belong in the [maintained report](../../docs/final-report.md) and external journals.
 
 ## Execution status and bounds
@@ -27,27 +27,43 @@ large full-FP32, TF32 and FP64 cases are excluded. New measurements must first
 identify a remaining uncertainty, freeze a bounded hypothesis/control and apply
 the common protocol. Small diagnostics remain within this experiment.
 
+The manual documents how to reproduce the completed comparisons. Its addition
+does not schedule a rerun or change the bounds above.
+
+## Declaring a follow-up
+
+Before a new measurement, add a bounded comparison here using these fields.
+Reuse an existing definition for a reproduction, stating why a fresh run is
+needed and any changed environment. Label new hypotheses as proposals until
+their design and executable queue are frozen; do not present them as user intent.
+
+| Field | Declare before execution |
+| --- | --- |
+| Learning question | Which [specification question](spec.md#required-answers-and-evidence) and remaining uncertainty does this address? |
+| Hypothesis and prediction | Proposed shape or leading set, derivation, assumptions, prior evidence and outcomes that would support or contradict the explanation |
+| Comparison | Exact arithmetic/output/backend rows and M×N×K candidates; changed variable, matched controls and necessary differences |
+| Method | Common manual policy plus explicit deviations, ordering, repetitions, confirmation selection and stop condition |
+| Diagnostic evidence | Saved variants/counters or numerical controls needed to check the explanation; how unavailable evidence limits the answer |
+| Execution | Driver commands, guarded queue changes if needed, source/model freeze and expected case/trial counts |
+| Reporting | Required audit, prediction-versus-measurement comparison and bounded claim to be evaluated |
+
+These declarations stay in the versioned plan. Exact commands, timestamps,
+environment and outcomes belong in the unique external attempt and its journal.
+
 ## Preparation and model
 
-1. Archive source/revision, Cargo.lock, binary hash, device properties, toolchain
-   and loaded-library versions before GPU work. Distinguish queried properties,
-   published specifications and derived counts.
-2. Maintain [capabilities.json](capabilities.json) using the
-   [coverage checklist](spec.md#coverage). Record hardware evidence, library
-   exposure, layout/backend, implementation and validation separately. A missing
-   cuBLASLt route may require a package implementation with another backend;
-   neither a rejected heuristic nor a successful register probe settles GEMM coverage.
-3. Validate each eligible arithmetic/output row with the common exhaustive
-   small cases and native-path checks. Freeze its input/scale and numerical rules
-   before timing; use the package APIs through the [harness](harness/README.md).
-4. Freeze exact jobs, counts, ordering, source/model hashes and per-row predictions
-   before performance tuning. Generate the [specified calculations](spec.md#calculations-accompanying-each-gemm-test)
-   using [theory-model.json](theory-model.json). Preserve failed predictions and
-   disclose earlier results that informed them.
-5. Run measurement, independent confirmation where declared, then separate saved
-   replays for profiling. Audit complete job/round coverage before reporting a
-   ranking. Retrospective `tensor-theory` analysis preserves the original prediction
-   and joins existing traffic evidence without new GPU timing.
+Follow the [manual](protocol.md#prepare-the-host-and-evidence-directory) for the
+source/build freeze, validation, native evidence, measurement, confirmation,
+profiling and audit. Maintain [capabilities.json](capabilities.json) against the
+[coverage checklist](spec.md#coverage), distinguishing hardware evidence,
+library exposure and complete-GEMM implementation gaps.
+
+Use [theory-model.json](theory-model.json) for the
+[specified calculations](spec.md#calculations-accompanying-each-gemm-test).
+The current generators preserve the declared wave/cache predictions below;
+roofline-guided selection for a new comparison requires an explicit proposal.
+Retrospective `tensor-theory` analysis preserves the original prediction and
+joins existing traffic evidence without new GPU timing.
 
 ## Shape and output comparisons
 

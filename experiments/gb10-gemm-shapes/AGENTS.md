@@ -3,7 +3,8 @@
 These instructions apply to `GB10-GEMM-SHAPES-001` in this workspace. The
 `flops-ceiling` package has its own general instructions and specification.
 
-- Read `intent.md`, `spec.md` and `plan.md` before working on this experiment.
+- Read `intent.md`, `spec.md`, `plan.md` and the experiment manual `protocol.md`
+  before working on this experiment.
 - Whenever the user discusses this experiment's intention, update `intent.md`
   before ending the turn. Capture clarifications, reaffirmations and changes,
   and refresh the review date using the user's timezone. Update the spec/plan
@@ -12,7 +13,8 @@ These instructions apply to `GB10-GEMM-SHAPES-001` in this workspace. The
   user's agreed intent from agent proposals and unresolved questions.
 - Keep `intent.md` short and limited to the user's explicitly stated purpose,
   questions and scope. Put technical elaboration, assumptions, proposed controls
-  and completion criteria in `spec.md`, and execution steps in `plan.md`.
+  and completion criteria in `spec.md`, comparison definitions and status in
+  `plan.md`, and the common execution procedure in `protocol.md`.
   Label agent proposals as proposals; do not present them as user intent.
 - Treat inventory, preparation, measurement, confirmation, profiling and
   synthesis as phases of one experiment. Keep its ID on every run/record.

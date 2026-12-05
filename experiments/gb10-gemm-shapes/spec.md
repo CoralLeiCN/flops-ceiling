@@ -1,9 +1,11 @@
 # Experiment specification: GB10 GEMM shapes
 
-Experiment ID: `GB10-GEMM-SHAPES-001`.
-Maintained design and coverage requirements; execution status is in the plan.
-Purpose: answer the questions in [intent.md](intent.md) through one experiment.
-The measurement procedure is maintained in [plan.md](plan.md).
+`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-17 (Europe/London).
+
+This specification defines what we want to learn from the questions in
+[intent.md](intent.md), how comparisons can answer them, and what evidence is
+enough to support a conclusion. The [experiment manual](protocol.md) explains
+execution; the [plan](plan.md) selects bounded comparisons and records status.
 
 This specification develops the technical approach to the user's stated intent.
 Agent-proposed hypotheses and controls develop that purpose; they are not
@@ -11,14 +13,45 @@ additional user goals. The plan records which have run or remain proposals.
 
 ## Required answers and evidence
 
-| Question | Required evidence |
-| --- | --- |
-| What hardware does GB10 provide? | Sourced SM/CUDA-core counts and Tensor Core capabilities; queried device/cache/resource properties; calculations labeled as derived |
-| Which shape does the hardware model predict will perform best? | Per-mode shape proposal recorded before performance tuning/measurement, with derivation, assumptions and comparison against measured rankings |
-| How does output shape use the SMs? | Actual algorithm/tile/grid information, fixed-K M/N comparisons, residency/scheduling observations where available |
-| How does K affect performance? | Fixed-output K comparisons, split-K choices, latency and memory/pipeline evidence |
-| Does aspect ratio matter at equal useful work? | Equal M×N and K with different M/N ratios, matched arithmetic and timing conditions |
-| Which shapes perform best, and why? | Repeated per-mode rankings, confirmation and diagnostic evidence; remaining causal uncertainty stated explicitly |
+The first two rows address hardware knowledge and prediction. The other rows
+are comparison lenses for understanding a prediction's success or failure;
+they remain parts of this experiment, with execution bounded by the plan.
+
+| What we want to learn | Comparison or observation | Evidence needed for the answer |
+| --- | --- | --- |
+| What hardware does GB10 provide? | Inventory SMs, CUDA cores, caches and exposed arithmetic paths | Separate sourced specifications, device queries and derived estimates; distinguish native instruction support from validated complete GEMM |
+| Can those resources predict a best shape? | Nominate shapes per arithmetic/output row before performance tuning, then compare with measured rankings | Preserve the derivation, assumptions, prior evidence and original prediction; report the confirmation gap and any failed assumptions |
+| How does output shape use the SMs? | Vary M/N at fixed K around predicted scheduling boundaries | Actual algorithm/tile/grid and residency evidence; use a compatible saved algorithm to separate scheduling from retuning where possible |
+| How does K affect performance? | Vary K at fixed M/N and arithmetic | Latency, throughput, split-K/reduction choices, numerical acceptance and memory/pipeline evidence |
+| Does aspect ratio matter at equal useful work? | Hold M×N and K fixed while changing M/N | Matched arithmetic and timing, plus kernel and traffic evidence; report any necessary configuration changes |
+| How does BF16 versus FP32 output affect performance? | Pair outputs at the same shape, input/scaling mode and FP32 accumulation where legal | Fresh matched trials, per-output kernel choices, validity and traffic; distinguish a tuned configuration effect from an isolated store effect |
+| Which shapes perform best, and why? | Bounded discovery, declared confirmation and targeted diagnostics | Repeated rankings and variability, leading groups, native-path evidence and an explicit account of remaining causal uncertainty |
+
+## Meaning of best and of an explanation
+
+The primary outcome is validated useful GEMM throughput within the declared
+candidate set. A comparison row fixes A/B formats, scaling, accumulation, output,
+backend and sparsity. Report its best tested M×N×K or leading group, latency,
+variability and search bounds. Across modes, a highest-rate shape comparison
+does not hold workload or numerical accuracy constant; matched-shape comparisons
+answer a different question. The common workload reuses operands without a
+cache flush and times GPU GEMM, including reductions, rather than application
+setup or transfers.
+
+A successful prediction requires agreement with the declared confirmation rule;
+report whether it selected the highest mean or only a retained leading shape.
+A causal explanation additionally requires evidence for its kernel, scheduling
+or traffic assumptions. A counter correlation alone does not isolate a cause.
+Record each hypothesis as supported within its controls, contradicted, or
+unresolved. Failed predictions remain results. Missing counters, overlapping
+leaders or changing algorithms can leave an explanation unresolved even when
+the throughput ranking is well measured.
+
+Completing a bounded comparison establishes its local answer. Completing the
+all-mode study additionally requires accounting for the supported modes in the
+[coverage checklist](#coverage); an instruction probe cannot substitute for a
+missing complete-GEMM comparison. Existing results and open gaps belong in the
+[results report](../../docs/final-report.md#evidence-sufficiency-for-gb10-gemm-shapes-001).
 
 ## Hardware-based shape proposal
 
@@ -107,6 +140,13 @@ saved-algorithm Nsight captures. A ridge crossing predicts a change in likely
 bottleneck, not a unique optimum. A larger K can improve intensity while also
 lengthening accumulation or causing extra traffic. Report latency separately
 from throughput; larger work does not imply lower TFLOPS.
+
+The implemented `tensor-plan` and `outputs-plan` commands retain fixed candidate
+sets and the earlier wave/cache prediction. They attach the calculations above
+but do not automatically select a new shape from a roofline knee. Reproducing
+those comparisons tests their preserved hypothesis. A new roofline-guided
+comparison requires an explicit bounded proposal and corresponding driver/plan
+change before measurement; retrospective calculations do not change that status.
 
 For each arithmetic mode, nominate a best M×N×K within the declared search
 bounds before new performance tuning or measurement. Show how the 48 SMs and
@@ -228,9 +268,10 @@ rows lack a validated complete GEMM implementation.
   evidence. Record cache conditions and hardware settings. Profile separately
   from the runs used for performance rankings.
 
-The plan sets the bounded shape matrix, repetition counts, confirmation rule
-and diagnostic selection. Capability discovery freezes the eligible row list
-and run count before timing; it does not create a second experiment.
+The [manual](protocol.md) defines the common numerical and timing policy. The
+plan sets the bounded shape matrix, ordering, confirmation selection and any
+declared protocol differences. Capability discovery freezes the eligible row
+list and run count before timing; it does not create a second experiment.
 
 ## Boundary with the reusable package
 
@@ -251,6 +292,15 @@ mode coverage, hardware-based shape predictions versus best tested
 square/rectangular shapes with variability, and an explanation supported by
 kernel/profiler evidence. Explicitly list unresolved
 support or causal questions rather than claiming they were answered.
+
+For each question, link the original hypothesis and comparison definition to
+audited measurements, confirmation where declared, diagnostic evidence and the
+resulting conclusion. State the supported scope and the unresolved part. Report
+predicted versus best tested shapes even when they disagree. A comparison is
+ready to report when its declared coverage, numerical, timing and native-path
+checks pass; a stopped or failed prefix remains incomplete evidence. The
+manual's [reporting checklist](protocol.md#audit-and-report) makes these checks
+operational.
 
 Consolidate comparisons that test the same question under one description of
 their shared setup. Keep any different arithmetic, output, backend, timing,
