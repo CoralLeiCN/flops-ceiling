@@ -16,6 +16,8 @@ benchmarking and experiment-journal guidance for this repository's scope.
 - Record important assumptions, tradeoffs, and user corrections in the relevant
   authoritative documentation. Update that documentation when direction changes;
   do not maintain a duplicate correction history.
+- When a PR merge is requested, use squash merge. For a series of PRs, validate
+  and merge one at a time; stop if a required check or merge fails.
 
 ## Experiment workspaces
 

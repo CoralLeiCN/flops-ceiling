@@ -1,6 +1,6 @@
 # Experiment intent
 
-`GB10-GEMM-SHAPES-001` · Reviewed 2026-10-26 (Europe/London).
+`GB10-GEMM-SHAPES-001` · Reviewed 2026-12-05 (Asia/Shanghai).
 
 Use one experiment with related comparisons, versioned in this repository and
 separate from the `flops-ceiling` package, to answer:
